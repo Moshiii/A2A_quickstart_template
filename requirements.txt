@@ -1,0 +1,5 @@
+a2a
+httpx
+openai
+uvicorn
+asyncio 
