@@ -84,25 +84,19 @@ def google_search(query: str) -> str:
     return f"Search results for: {query} - This is a mock search result. In production, integrate with a real search API."
 
 def create_agent_a2a_server(agent_executor, agent_card: AgentCard) -> A2AStarletteApplication:
-    log_a2a_function_call("DefaultRequestHandler()", f"agent: {agent_card.name}, executor_type: {type(agent_executor).__name__}")
     request_handler = DefaultRequestHandler(agent_executor=agent_executor, task_store=InMemoryTaskStore())
     
-    log_a2a_function_call("A2AStarletteApplication()", f"agent: {agent_card.name}, url: {agent_card.url}, handler_type: {type(request_handler).__name__}")
     app = A2AStarletteApplication(agent_card=agent_card, http_handler=request_handler)
     return app
 
 
 async def run_server(create_agent_function, port: int, name: str):
     try:
-        log_a2a_function_call("create_agent_function()", f"name: {name}, port: {port}")
         app = create_agent_function()
-        log_a2a_function_call("app.build()", f"server: {name}, app_type: {type(app).__name__}")
         
         config = uvicorn.Config(app.build(), host="127.0.0.1", port=port, log_level="error", loop="asyncio")
-        log_a2a_function_call("uvicorn.Config()", f"host: 127.0.0.1, port: {port}, log_level: error, loop: asyncio")
         
         server = uvicorn.Server(config)
-        log_a2a_function_call("uvicorn.Server()", f"config: {type(config).__name__}")
         
         log_a2a_api_call("server.serve()", f"server: {name}, port: {port}, host: 127.0.0.1")
         await server.serve()

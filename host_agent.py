@@ -8,8 +8,6 @@ from a2a.types import TaskState, AgentCard, AgentCapabilities, AgentSkill
 from a2a.utils import new_agent_text_message, new_task
 
 from common import (
-    log_a2a_protocol,
-    log_a2a_function_call,
     log_error,
     create_agent_a2a_server,
     run_server,
@@ -59,12 +57,6 @@ class HostAgent:
 
     async def stream(self, query: str, context_id: str) -> AsyncGenerator[dict[str, Any], None]:
         """Stream the agent response."""
-        log_a2a_protocol(
-            f"HostAgent.stream() called with query: '{query[:50]}{'...' if len(query) > 50 else ''}', context_id: {context_id}",
-            "←",
-            "User",
-            "HostAgent",
-        )
 
         try:
             yield {
@@ -72,12 +64,6 @@ class HostAgent:
                 "require_user_input": False,
                 "content": "Analyzing your request and planning the workflow...",
             }
-            log_a2a_protocol(
-                "HostAgent.stream() yielding status update - analyzing request and planning workflow",
-                "→",
-                "HostAgent",
-                "A2A_System",
-            )
 
             # For now, we'll use a simple approach where the host agent
             # determines the workflow and provides guidance
@@ -90,28 +76,14 @@ class HostAgent:
             
             Please provide a workflow plan and guidance for this request.
             """
-            log_a2a_function_call(
-                "workflow_request creation",
-                f"query_length: {len(query)}, trending_url: {self.trending_agent_url}, analyzer_url: {self.analyzer_agent_url}",
-            )
 
             response = await self.agent.run(workflow_request)
-            log_a2a_function_call(
-                "self.agent.run()",
-                f"workflow_request_length: {len(workflow_request)}, response_length: {len(response.output)}",
-            )
 
             yield {
                 "is_task_complete": True,
                 "require_user_input": False,
                 "content": response.output,
             }
-            log_a2a_protocol(
-                f"HostAgent.stream() yielding final response - task complete, content_length: {len(response.output)}",
-                "→",
-                "HostAgent",
-                "A2A_System",
-            )
 
         except Exception as e:
             log_error(f"HostAgent.stream() error: {str(e)} - query: '{query[:30]}...', context_id: {context_id}")
@@ -120,9 +92,6 @@ class HostAgent:
                 "require_user_input": True,
                 "content": f"Error processing request: {str(e)}",
             }
-            log_a2a_protocol(
-                f"HostAgent.stream() yielding error response - require_user_input: True", "→", "HostAgent", "A2A_System"
-            )
 
 
 class HostAgentExecutor:
@@ -137,28 +106,16 @@ class HostAgentExecutor:
         from a2a.server.events import EventQueue
         from a2a.types import Part, TextPart
 
-        log_a2a_function_call(
-            "HostAgentExecutor.execute()", f"context_id: {context.context_id}, context_type: {type(context).__name__}"
-        )
-
         query = context.get_user_input()
-        log_a2a_function_call(
-            "context.get_user_input()", f"query: '{query[:50]}{'...' if len(query) > 50 else ''}', context_id: {context.context_id}"
-        )
 
         task = context.current_task
         if not task:
             task = new_task(context.message)
-            log_a2a_function_call("new_task()", f"message_id: {context.message.message_id}, task_id: {task.id}")
             await event_queue.enqueue_event(task)
-            log_a2a_function_call("event_queue.enqueue_event()", f"task_id: {task.id}, event_type: {type(task).__name__}")
         else:
-            log_a2a_function_call(
-                "Using existing task", f"task_id: {task.id}, task_state: {getattr(task, 'state', 'unknown')}"
-            )
+            pass
 
         updater = TaskUpdater(event_queue, task.id, task.context_id)
-        log_a2a_function_call("TaskUpdater()", f"task_id: {task.id}, context_id: {task.context_id}")
 
         try:
             async for item in self.agent.stream(query, task.context_id):
@@ -166,49 +123,21 @@ class HostAgentExecutor:
                 require_user_input = item["require_user_input"]
                 content = item["content"]
 
-                log_a2a_function_call(
-                    "Processing stream item",
-                    f"is_complete: {is_task_complete}, require_input: {require_user_input}, content_length: {len(content)}",
-                )
-
                 if not is_task_complete and not require_user_input:
                     message = new_agent_text_message(content, task.context_id, task.id)
-                    log_a2a_function_call(
-                        "new_agent_text_message()",
-                        f"content_length: {len(content)}, context_id: {task.context_id}, task_id: {task.id}",
-                    )
 
                     await updater.update_status(TaskState.working, message)
-                    log_a2a_function_call(
-                        "TaskUpdater.update_status()", f"state: working, task_id: {task.id}, message_id: {message.message_id}"
-                    )
                 elif require_user_input:
                     message = new_agent_text_message(content, task.context_id, task.id)
-                    log_a2a_function_call(
-                        "new_agent_text_message()",
-                        f"content_length: {len(content)}, context_id: {task.context_id}, task_id: {task.id}",
-                    )
 
                     await updater.update_status(TaskState.input_required, message, final=True)
-                    log_a2a_function_call(
-                        "TaskUpdater.update_status()",
-                        f"state: input_required, task_id: {task.id}, final: True, message_id: {message.message_id}",
-                    )
                     break
                 else:
                     parts = [Part(root=TextPart(text=content))]
-                    log_a2a_function_call(
-                        "Creating artifact parts", f"parts_count: {len(parts)}, content_length: {len(content)}"
-                    )
 
                     await updater.add_artifact(parts, name="orchestration_results")
-                    log_a2a_function_call(
-                        "TaskUpdater.add_artifact()",
-                        f"name: orchestration_results, task_id: {task.id}, parts_count: {len(parts)}",
-                    )
 
                     await updater.complete()
-                    log_a2a_function_call("TaskUpdater.complete()", f"task_id: {task.id}")
                     break
 
         except Exception as e:
