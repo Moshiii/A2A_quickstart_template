@@ -148,16 +148,22 @@ class A2ASimpleClient:
 
 
 async def run_client_tests():
+    import os
     log_a2a_function_call("run_client_tests()", "Starting client tests for all three agents")
     a2a_client = A2ASimpleClient()
     log_a2a_function_call("A2ASimpleClient()", f"default_timeout: {a2a_client.default_timeout}s")
 
+    # Get agent URLs from environment variables or use defaults
+    trending_url = os.getenv("TRENDING_AGENT_URL", "http://localhost:10020")
+    analyzer_url = os.getenv("ANALYZER_AGENT_URL", "http://localhost:10021")
+    host_url = os.getenv("HOST_AGENT_URL", "http://localhost:10022")
+
     log_a2a_protocol("=== TRENDING AGENT TEST ===", "", "Test_Orchestrator", "Trending_Agent")
     trending_query = "What's trending today?"
     log_a2a_function_call(
-        "a2a_client.create_task()", f"agent_url: http://localhost:10020, query: '{trending_query}'"
+        "a2a_client.create_task()", f"agent_url: {trending_url}, query: '{trending_query}'"
     )
-    trending_topics = await a2a_client.create_task("http://localhost:10020", trending_query)
+    trending_topics = await a2a_client.create_task(trending_url, trending_query)
     print(
         f"{Colors.BOLD}{Colors.LIGHT_MAGENTA}Trending Agent response:{Colors.ENDC}\n{Colors.LIGHT_BLUE}{trending_topics}{Colors.ENDC}"
     )
@@ -165,16 +171,16 @@ async def run_client_tests():
     log_a2a_protocol("=== ANALYZER AGENT TEST ===", "", "Test_Orchestrator", "Analyzer_Agent")
     analyzer_query = "Analyze the trend AI in Social Media"
     log_a2a_function_call(
-        "a2a_client.create_task()", f"agent_url: http://localhost:10021, query: '{analyzer_query}'"
+        "a2a_client.create_task()", f"agent_url: {analyzer_url}, query: '{analyzer_query}'"
     )
-    analysis = await a2a_client.create_task("http://localhost:10021", analyzer_query)
+    analysis = await a2a_client.create_task(analyzer_url, analyzer_query)
     print(f"{Colors.BOLD}{Colors.LIGHT_YELLOW}Analyzer Agent response:{Colors.ENDC}\n{Colors.LIGHT_BLUE}{analysis}{Colors.ENDC}")
 
     log_a2a_protocol("=== HOST AGENT TEST ===", "", "Test_Orchestrator", "Host_Agent")
     host_query = "Find the most relevant trends in the web today, choose randomly one of the top trends, and give me a complete analysis of it with quantitative data"
     log_a2a_function_call(
-        "a2a_client.create_task()", f"agent_url: http://localhost:10022, query: '{host_query[:50]}...'")
-    host_analysis = await a2a_client.create_task("http://localhost:10022", host_query)
+        "a2a_client.create_task()", f"agent_url: {host_url}, query: '{host_query[:50]}...'")
+    host_analysis = await a2a_client.create_task(host_url, host_query)
     print(f"{Colors.BOLD}{Colors.LIGHT_GREEN}Host Agent response:{Colors.ENDC}\n{Colors.LIGHT_BLUE}{host_analysis}{Colors.ENDC}")
 
     log_a2a_function_call("run_client_tests() complete", "All three agent tests completed")

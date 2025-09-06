@@ -52,9 +52,10 @@ class HostAgent:
         - Ask for clarification if necessary information is missing.
     """
 
-    def __init__(self, trending_agent_url: str, analyzer_agent_url: str):
-        self.trending_agent_url = trending_agent_url
-        self.analyzer_agent_url = analyzer_agent_url
+    def __init__(self, trending_agent_url: str = None, analyzer_agent_url: str = None):
+        import os
+        self.trending_agent_url = trending_agent_url or os.getenv("TRENDING_AGENT_URL", "http://localhost:10020")
+        self.analyzer_agent_url = analyzer_agent_url or os.getenv("ANALYZER_AGENT_URL", "http://localhost:10021")
         self.agent = Agent(model="gpt-4", system_prompt=self.SYSTEM_INSTRUCTION)
 
     async def stream(self, query: str, context_id: str) -> AsyncGenerator[dict[str, Any], None]:
@@ -128,7 +129,7 @@ class HostAgent:
 class HostAgentExecutor:
     """Executor for the Host Agent."""
 
-    def __init__(self, trending_agent_url: str, analyzer_agent_url: str):
+    def __init__(self, trending_agent_url: str = None, analyzer_agent_url: str = None):
         self.agent = HostAgent(trending_agent_url, analyzer_agent_url)
 
     async def execute(self, context, event_queue):
@@ -246,10 +247,12 @@ def main():
 
     def create_agent():
         return create_agent_a2a_server(
-            HostAgentExecutor("http://localhost:10020", "http://localhost:10021"), host_agent_card
+            HostAgentExecutor(), host_agent_card
         )
 
-    asyncio.run(run_server(create_agent, 10022, "Host Agent"))
+    import os
+    port = int(os.getenv("PORT", 10022))
+    asyncio.run(run_server(create_agent, port, "Host Agent"))
 
 if __name__ == "__main__":
     main()

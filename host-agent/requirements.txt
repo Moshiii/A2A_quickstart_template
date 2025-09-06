@@ -1,0 +1,5 @@
+pydantic-ai
+a2a
+python-dotenv
+uvicorn
+httpx

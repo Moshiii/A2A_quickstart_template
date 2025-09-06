@@ -1,0 +1,22 @@
+version: 1.0
+runtime: docker
+build:
+  commands:
+    build:
+      - echo "Building host agent..."
+      - docker build -t host-agent .
+run:
+  runtime-version: latest
+  command: python host_agent.py
+  network:
+    port: 10022
+    env: PORT
+  env:
+    - name: PORT
+      value: "10022"
+    - name: OPENAI_API_KEY
+      value: "your-openai-api-key-here"
+    - name: TRENDING_AGENT_URL
+      value: "https://your-trending-agent-url.apprunner.aws-region.awsapprunner.com"
+    - name: ANALYZER_AGENT_URL
+      value: "https://your-analyzer-agent-url.apprunner.aws-region.awsapprunner.com"

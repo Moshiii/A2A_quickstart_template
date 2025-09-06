@@ -1,0 +1,191 @@
+# A2A Agent Ecosystem
+
+A multi-agent system demonstrating the A2A (Agent-to-Agent) protocol with specialized agents for trend analysis.
+
+## Architecture
+
+This project consists of 4 separate agent applications:
+
+### 1. Trending Topics Agent (`trending-agent/`)
+- **Port**: 10020
+- **Purpose**: Searches for current trending topics from social media
+- **Skills**: Find trending topics with structured JSON output
+
+### 2. Trend Analyzer Agent (`analyzer-agent/`)
+- **Port**: 10021  
+- **Purpose**: Performs deep analysis of trends with quantitative data
+- **Skills**: Analyze trends with metrics, statistics, and insights
+
+### 3. Host Agent (`host-agent/`)
+- **Port**: 10022
+- **Purpose**: Orchestrates other agents for comprehensive analysis
+- **Skills**: Manages workflow and coordinates multiple agents
+
+### 4. Client (`client/`)
+- **Purpose**: Test client that demonstrates A2A protocol usage
+- **Features**: Tests all agents with color-coded output
+
+## Quick Start
+
+### Option 1: Docker Compose (Recommended)
+```bash
+# Copy environment file and set your API key
+cp env.example .env
+# Edit .env and add your OPENAI_API_KEY
+
+# Start all agents with Docker Compose
+docker-compose up -d
+
+# Run client tests
+docker-compose --profile test run --rm client
+```
+
+### Option 2: Run All Agents (Original Method)
+```bash
+./run.sh
+```
+
+### Option 3: Run Individual Agents
+
+1. **Start Trending Agent**:
+   ```bash
+   cd trending-agent
+   pip install -r requirements.txt
+   python trending_agent.py
+   ```
+
+2. **Start Analyzer Agent**:
+   ```bash
+   cd analyzer-agent
+   pip install -r requirements.txt
+   python analyzer_agent.py
+   ```
+
+3. **Start Host Agent**:
+   ```bash
+   cd host-agent
+   pip install -r requirements.txt
+   python host_agent.py
+   ```
+
+4. **Run Client Tests**:
+   ```bash
+   cd client
+   pip install -r requirements.txt
+   python client.py
+   ```
+
+### Option 4: Test Docker Builds
+```bash
+# Test all Docker builds
+./test-docker-builds.sh
+```
+
+## Project Structure
+
+```
+A2A_quickstart_template/
+├── trending-agent/          # Trending topics discovery
+│   ├── trending_agent.py
+│   ├── common.py
+│   ├── requirements.txt
+│   └── README.md
+├── analyzer-agent/          # Trend analysis with metrics
+│   ├── analyzer_agent.py
+│   ├── common.py
+│   ├── requirements.txt
+│   └── README.md
+├── host-agent/             # Agent orchestration
+│   ├── host_agent.py
+│   ├── common.py
+│   ├── requirements.txt
+│   └── README.md
+├── client/                 # Test client
+│   ├── client.py
+│   ├── common.py
+│   ├── requirements.txt
+│   └── README.md
+├── run.sh                  # Orchestration script
+└── README.md              # This file
+```
+
+## Dependencies
+
+Each agent has its own `requirements.txt` file. Common dependencies include:
+- `pydantic-ai`: AI agent framework
+- `a2a`: Agent-to-Agent protocol
+- `python-dotenv`: Environment variable management
+- `uvicorn`: ASGI server
+- `httpx`: HTTP client
+
+## Environment Setup
+
+Create a `.env` file in each agent directory with your API keys:
+```bash
+OPENAI_API_KEY=your_openai_api_key_here
+```
+
+## Protocol
+
+All agents communicate using the A2A (Agent-to-Agent) protocol, enabling:
+- Standardized agent discovery
+- Structured message passing
+- Task management and status updates
+- Streaming responses
+- Error handling
+
+## AWS App Runner Deployment
+
+Each agent can be deployed independently to AWS App Runner:
+
+### Prerequisites
+1. AWS CLI configured
+2. Docker installed
+3. OpenAI API key
+
+### Deployment Steps
+
+1. **Build and push Docker images to ECR**:
+   ```bash
+   # For each agent directory
+   cd trending-agent
+   docker build -t trending-agent .
+   # Tag and push to ECR (replace with your ECR repository)
+   docker tag trending-agent:latest 123456789012.dkr.ecr.us-east-1.amazonaws.com/trending-agent:latest
+   docker push 123456789012.dkr.ecr.us-east-1.amazonaws.com/trending-agent:latest
+   ```
+
+2. **Create App Runner services**:
+   - Use the provided `apprunner.yaml` files
+   - Update environment variables with your actual URLs
+   - Set up proper IAM roles and permissions
+
+3. **Update agent URLs**:
+   - After deploying, update the `TRENDING_AGENT_URL` and `ANALYZER_AGENT_URL` in the host agent's environment variables
+   - Update the client's environment variables for testing
+
+### Environment Variables
+
+Each agent requires:
+- `OPENAI_API_KEY`: Your OpenAI API key
+- `PORT`: Port number (automatically set by App Runner)
+
+Host agent additionally needs:
+- `TRENDING_AGENT_URL`: URL of the deployed trending agent
+- `ANALYZER_AGENT_URL`: URL of the deployed analyzer agent
+
+## Development
+
+Each agent is now a separate project with its own:
+- Dependencies (`requirements.txt`)
+- Documentation (`README.md`)
+- Source code and utilities
+- Docker configuration (`Dockerfile`, `.dockerignore`)
+- AWS App Runner configuration (`apprunner.yaml`)
+
+This modular structure allows for:
+- Independent development and deployment
+- Separate versioning and releases
+- Individual testing and debugging
+- Easy scaling and maintenance
+- Containerized deployment to cloud platforms

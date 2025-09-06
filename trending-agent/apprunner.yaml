@@ -1,0 +1,18 @@
+version: 1.0
+runtime: docker
+build:
+  commands:
+    build:
+      - echo "Building trending agent..."
+      - docker build -t trending-agent .
+run:
+  runtime-version: latest
+  command: python trending_agent.py
+  network:
+    port: 10020
+    env: PORT
+  env:
+    - name: PORT
+      value: "10020"
+    - name: OPENAI_API_KEY
+      value: "your-openai-api-key-here"

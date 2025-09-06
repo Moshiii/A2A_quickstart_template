@@ -1,0 +1,80 @@
+version: '3.8'
+
+services:
+  trending-agent:
+    build:
+      context: ./trending-agent
+      dockerfile: Dockerfile
+    ports:
+      - "10020:10020"
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:10020/.well-known/agent.json"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+  analyzer-agent:
+    build:
+      context: ./analyzer-agent
+      dockerfile: Dockerfile
+    ports:
+      - "10021:10021"
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:10021/.well-known/agent.json"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+  host-agent:
+    build:
+      context: ./host-agent
+      dockerfile: Dockerfile
+    ports:
+      - "10022:10022"
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - TRENDING_AGENT_URL=http://trending-agent:10020
+      - ANALYZER_AGENT_URL=http://analyzer-agent:10021
+    depends_on:
+      trending-agent:
+        condition: service_healthy
+      analyzer-agent:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:10022/.well-known/agent.json"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    environment:
+      - TRENDING_AGENT_URL=http://trending-agent:10020
+      - ANALYZER_AGENT_URL=http://analyzer-agent:10021
+      - HOST_AGENT_URL=http://host-agent:10022
+    depends_on:
+      trending-agent:
+        condition: service_healthy
+      analyzer-agent:
+        condition: service_healthy
+      host-agent:
+        condition: service_healthy
+    profiles:
+      - test
+    restart: "no"
+
+networks:
+  default:
+    name: a2a-agents-network

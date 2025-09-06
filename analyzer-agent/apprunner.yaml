@@ -1,0 +1,18 @@
+version: 1.0
+runtime: docker
+build:
+  commands:
+    build:
+      - echo "Building analyzer agent..."
+      - docker build -t analyzer-agent .
+run:
+  runtime-version: latest
+  command: python analyzer_agent.py
+  network:
+    port: 10021
+    env: PORT
+  env:
+    - name: PORT
+      value: "10021"
+    - name: OPENAI_API_KEY
+      value: "your-openai-api-key-here"

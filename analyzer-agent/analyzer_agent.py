@@ -19,30 +19,26 @@ from common import (
 import dotenv
 dotenv.load_dotenv()
 
-class TrendingAgent:
-    """Agent for finding trending topics using Pydantic AI."""
+
+class AnalyzerAgent:
+    """Agent for analyzing trends using Pydantic AI."""
 
     SYSTEM_INSTRUCTION = """
-    You are a social media trends analyst. Your job is to search the web for current trending topics,
-    particularly from social platforms.
+    You are a data analyst specializing in trend analysis. When given a trending topic,
+    perform deep research to find quantitative data and insights.
 
-    When asked about trends:
-    1. Search for "trending topics today" or similar queries
-    2. Extract the top 3 trending topics
-    3. Return them in a JSON format
+    For each trend you analyze:
+    1. Search for statistics, numbers, and metrics related to the trend
+    2. Look for:
+       - Engagement metrics (views, shares, mentions)
+       - Growth rates and timeline
+       - Geographic distribution
+       - Related hashtags or keywords
+    3. Provide concrete numbers and data points
 
-    Focus on current, real-time trends from the last 24 hours.
+    Keep it somehow concise
 
-    You MUST return your response in the following JSON format:
-    {
-        "trends": [
-            {"topic": "Topic name", "description": "Brief description (1-2 sentences)", "reason": "Why it's trending"},
-            {"topic": "Topic name", "description": "Brief description (1-2 sentences)", "reason": "Why it's trending"},
-            {"topic": "Topic name", "description": "Brief description (1-2 sentences)", "reason": "Why it's trending"}
-        ]
-    }
-
-    Only return the JSON object, no additional text.
+    Always prioritize quantitative information over qualitative descriptions.
     """
 
     def __init__(self):
@@ -51,20 +47,20 @@ class TrendingAgent:
     async def stream(self, query: str, context_id: str) -> AsyncGenerator[dict[str, Any], None]:
         """Stream the agent response."""
         log_a2a_protocol(
-            f"TrendingAgent.stream() called with query: '{query[:50]}{'...' if len(query) > 50 else ''}', context_id: {context_id}",
+            f"AnalyzerAgent.stream() called with query: '{query[:50]}{'...' if len(query) > 50 else ''}', context_id: {context_id}",
             "←",
             "User",
-            "TrendingAgent",
+            "AnalyzerAgent",
         )
 
         try:
             yield {
                 "is_task_complete": False,
                 "require_user_input": False,
-                "content": "Searching for trending topics...",
+                "content": "Analyzing trend data...",
             }
             log_a2a_protocol(
-                "TrendingAgent.stream() yielding status update - searching for trends", "→", "TrendingAgent", "A2A_System"
+                "AnalyzerAgent.stream() yielding status update - analyzing trend data", "→", "AnalyzerAgent", "A2A_System"
             )
 
             response = await self.agent.run(query)
@@ -78,38 +74,38 @@ class TrendingAgent:
                 "content": response.output,
             }
             log_a2a_protocol(
-                f"TrendingAgent.stream() yielding final response - task complete, content_length: {len(response.output)}",
+                f"AnalyzerAgent.stream() yielding final response - task complete, content_length: {len(response.output)}",
                 "→",
-                "TrendingAgent",
+                "AnalyzerAgent",
                 "A2A_System",
             )
 
         except Exception as e:
-            log_error(f"TrendingAgent.stream() error: {str(e)} - query: '{query[:30]}...', context_id: {context_id}")
+            log_error(f"AnalyzerAgent.stream() error: {str(e)} - query: '{query[:30]}...', context_id: {context_id}")
             yield {
                 "is_task_complete": False,
                 "require_user_input": True,
                 "content": f"Error processing request: {str(e)}",
             }
             log_a2a_protocol(
-                f"TrendingAgent.stream() yielding error response - require_user_input: True", "→", "TrendingAgent", "A2A_System"
+                f"AnalyzerAgent.stream() yielding error response - require_user_input: True", "→", "AnalyzerAgent", "A2A_System"
             )
 
 
-class TrendingAgentExecutor:
-    """Executor for the Trending Agent."""
+class AnalyzerAgentExecutor:
+    """Executor for the Analyzer Agent."""
 
     def __init__(self):
-        self.agent = TrendingAgent()
+        self.agent = AnalyzerAgent()
 
     async def execute(self, context, event_queue):
-        """Execute the trending agent."""
+        """Execute the analyzer agent."""
         from a2a.server.agent_execution import RequestContext
         from a2a.server.events import EventQueue
         from a2a.types import Part, TextPart
 
         log_a2a_function_call(
-            "TrendingAgentExecutor.execute()", f"context_id: {context.context_id}, context_type: {type(context).__name__}"
+            "AnalyzerAgentExecutor.execute()", f"context_id: {context.context_id}, context_type: {type(context).__name__}"
         )
 
         query = context.get_user_input()
@@ -172,9 +168,9 @@ class TrendingAgentExecutor:
                         "Creating artifact parts", f"parts_count: {len(parts)}, content_length: {len(content)}"
                     )
 
-                    await updater.add_artifact(parts, name="trending_results")
+                    await updater.add_artifact(parts, name="analysis_results")
                     log_a2a_function_call(
-                        "TaskUpdater.add_artifact()", f"name: trending_results, task_id: {task.id}, parts_count: {len(parts)}"
+                        "TaskUpdater.add_artifact()", f"name: analysis_results, task_id: {task.id}, parts_count: {len(parts)}"
                     )
 
                     await updater.complete()
@@ -183,7 +179,7 @@ class TrendingAgentExecutor:
 
         except Exception as e:
             log_error(
-                f"TrendingAgentExecutor.execute() error: {str(e)} - context_id: {context.context_id}, task_id: {task.id if task else 'None'}"
+                f"AnalyzerAgentExecutor.execute() error: {str(e)} - context_id: {context.context_id}, task_id: {task.id if task else 'None'}"
             )
             from a2a.utils.errors import ServerError
             from a2a.types import InternalError
@@ -191,33 +187,35 @@ class TrendingAgentExecutor:
             raise ServerError(error=InternalError()) from e
 
 def main():
-    trending_agent_card = AgentCard(
-        name="Trending Topics Agent",
-        url="http://localhost:10020",
-        description="Searches the web for current trending topics from social media",
+    analyzer_agent_card = AgentCard(
+        name="Trend Analyzer Agent",
+        url="http://localhost:10021",
+        description="Performs deep analysis of trends with quantitative data",
         version="1.0",
         capabilities=AgentCapabilities(streaming=True),
         defaultInputModes=["text/plain"],
         defaultOutputModes=["application/json"],
         skills=[
             AgentSkill(
-                id="find_trends",
-                name="Find Trending Topics",
-                description="Searches for current trending topics on social media",
-                tags=["trends", "social media", "twitter", "current events"],
+                id="analyze_trend",
+                name="Analyze Trend",
+                description="Provides quantitative analysis of a specific trend",
+                tags=["analysis", "data", "metrics", "statistics"],
                 examples=[
-                    "What's trending today?",
-                    "Show me current Twitter trends",
-                    "What are people talking about on social media?",
+                    "Analyze the #ClimateChange trend",
+                    "Get metrics for the Taylor Swift trend",
+                    "Provide data analysis for AI adoption trend",
                 ],
             )
         ],
     )
 
     def create_agent():
-        return create_agent_a2a_server(TrendingAgentExecutor(), trending_agent_card)
+        return create_agent_a2a_server(AnalyzerAgentExecutor(), analyzer_agent_card)
 
-    asyncio.run(run_server(create_agent, 10020, "Trending Agent"))
+    import os
+    port = int(os.getenv("PORT", 10021))
+    asyncio.run(run_server(create_agent, port, "Analyzer Agent"))
 
 if __name__ == "__main__":
     main()
