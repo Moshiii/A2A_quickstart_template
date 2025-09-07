@@ -78,10 +78,53 @@ def log_error(message: str):
 
 # Define tools for the agents
 def google_search(query: str) -> str:
-    """Search the web for current information."""
-    # This is a simplified search implementation
-    # In a real scenario, you would integrate with a search API
-    return f"Search results for: {query} - This is a mock search result. In production, integrate with a real search API."
+    """Search the web for current information using Google Custom Search API."""
+    import httpx
+    import os
+    import json
+    
+    # Get API credentials from environment
+    api_key = os.getenv("GOOGLE_SEARCH_API_KEY")
+    search_engine_id = os.getenv("GOOGLE_SEARCH_ENGINE_ID")
+    
+    # Fallback to mock if API not configured
+    if not api_key or not search_engine_id:
+        return f"Search API not configured. Query: {query}\n\nMock results:\n- Trending topic: {query}\n- Engagement: High\n- Source: Social Media\n- Time: Last 24 hours"
+    
+    try:
+        # Google Custom Search API endpoint
+        url = "https://www.googleapis.com/customsearch/v1"
+        params = {
+            "key": api_key,
+            "cx": search_engine_id,
+            "q": query,
+            "num": 5,  # Number of results
+            "dateRestrict": "d1"  # Last 24 hours
+        }
+        
+        # Make API request
+        with httpx.Client(timeout=10.0) as client:
+            response = client.get(url, params=params)
+            response.raise_for_status()
+            data = response.json()
+        
+        # Parse results
+        if "items" in data and data["items"]:
+            results = []
+            for item in data["items"][:3]:  # Top 3 results
+                title = item.get("title", "No title")
+                snippet = item.get("snippet", "No description")
+                link = item.get("link", "")
+                results.append(f"• {title}\n  {snippet}\n  Source: {link}")
+            
+            return f"Search results for '{query}':\n\n" + "\n\n".join(results)
+        else:
+            return f"No recent results found for '{query}'. This might be a very new trend or the search API needs adjustment."
+            
+    except httpx.HTTPError as e:
+        return f"Search API error: {str(e)}\n\nFallback mock results for '{query}':\n- Trending topic: {query}\n- Engagement: High\n- Source: Social Media"
+    except Exception as e:
+        return f"Search error: {str(e)}\n\nFallback mock results for '{query}':\n- Trending topic: {query}\n- Engagement: High\n- Source: Social Media"
 
 def create_agent_a2a_server(agent_executor, agent_card: AgentCard) -> A2AStarletteApplication:
     log_a2a_function_call("DefaultRequestHandler()", f"agent: {agent_card.name}, executor_type: {type(agent_executor).__name__}")

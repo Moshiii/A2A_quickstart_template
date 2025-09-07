@@ -1,0 +1,297 @@
+# CloudFormation template for IAM roles and policies
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'IAM roles and policies for A2A Agents deployment and runtime'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: 'prod'
+    AllowedValues: ['dev', 'staging', 'prod']
+    Description: 'Environment name'
+
+Resources:
+  # Deployment Role - For CI/CD and manual deployments
+  A2ADeploymentRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${Environment}-a2a-agents-deployment-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: 
+                - ec2.amazonaws.com
+            Action: sts:AssumeRole
+          - Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action: sts:AssumeRole
+            Condition:
+              Bool:
+                'aws:MultiFactorAuthPresent': 'true'
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonEC2FullAccess
+        - arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryFullAccess
+        - arn:aws:iam::aws:policy/AWSAppRunnerFullAccess
+        - arn:aws:iam::aws:policy/AmazonVPCFullAccess
+        - arn:aws:iam::aws:policy/CloudWatchFullAccess
+        - arn:aws:iam::aws:policy/AmazonSNSFullAccess
+      Policies:
+        - PolicyName: CloudFormationDeploymentPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cloudformation:*
+                  - iam:GetRole
+                  - iam:CreateRole
+                  - iam:DeleteRole
+                  - iam:AttachRolePolicy
+                  - iam:DetachRolePolicy
+                  - iam:PutRolePolicy
+                  - iam:DeleteRolePolicy
+                  - iam:PassRole
+                  - iam:TagRole
+                  - iam:UntagRole
+                Resource: '*'
+        - PolicyName: SecretsManagerPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                  - secretsmanager:CreateSecret
+                  - secretsmanager:UpdateSecret
+                  - secretsmanager:TagResource
+                Resource: 
+                  - !Sub 'arn:aws:secretsmanager:*:${AWS::AccountId}:secret:${Environment}-*'
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Purpose
+          Value: 'A2A Agents Deployment'
+
+  # App Runner Service Role - For services to access AWS resources
+  A2AAppRunnerServiceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${Environment}-a2a-agents-apprunner-service-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: apprunner.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: SecretsManagerReadPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource: 
+                  - !Sub 'arn:aws:secretsmanager:*:${AWS::AccountId}:secret:${Environment}-openai-api-key*'
+        - PolicyName: CloudWatchLogsPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                  - logs:DescribeLogGroups
+                  - logs:DescribeLogStreams
+                Resource: 
+                  - !Sub 'arn:aws:logs:*:${AWS::AccountId}:log-group:/aws/apprunner/${Environment}-*'
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Purpose
+          Value: 'A2A Agents App Runner Service'
+
+  # App Runner Instance Role - For container runtime
+  A2AAppRunnerInstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${Environment}-a2a-agents-apprunner-instance-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: tasks.apprunner.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: SecretsManagerReadPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource: 
+                  - !Sub 'arn:aws:secretsmanager:*:${AWS::AccountId}:secret:${Environment}-openai-api-key*'
+        - PolicyName: CloudWatchMetricsPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cloudwatch:PutMetricData
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    'cloudwatch:namespace': !Sub '${Environment}/A2AAgents'
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Purpose
+          Value: 'A2A Agents Container Runtime'
+
+  # ECR Access Role - For App Runner to pull images
+  A2AECRAccessRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${Environment}-a2a-agents-ecr-access-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: build.apprunner.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSAppRunnerServicePolicyForECRAccess
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Purpose
+          Value: 'A2A Agents ECR Access'
+
+  # Instance Profile for EC2-based deployments (optional)
+  A2ADeploymentInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Sub '${Environment}-a2a-agents-deployment-profile'
+      Roles:
+        - !Ref A2ADeploymentRole
+
+  # User for CI/CD (optional - can use roles instead)
+  A2ADeploymentUser:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: !Sub '${Environment}-a2a-agents-deployment-user'
+      Policies:
+        - PolicyName: AssumeDeploymentRolePolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sts:AssumeRole
+                Resource: !GetAtt A2ADeploymentRole.Arn
+                Condition:
+                  Bool:
+                    'aws:MultiFactorAuthPresent': 'true'
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Purpose
+          Value: 'A2A Agents Deployment User'
+
+  # CodeBuild Service Role - For building Docker images
+  A2ACodeBuildServiceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${Environment}-a2a-agents-codebuild-service-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codebuild.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPowerUser
+        - arn:aws:iam::aws:policy/CloudWatchLogsFullAccess
+      Policies:
+        - PolicyName: CodeBuildPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/codebuild/*'
+              - Effect: Allow
+                Action:
+                  - ecr:GetAuthorizationToken
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:BatchGetImage
+                  - ecr:PutImage
+                  - ecr:InitiateLayerUpload
+                  - ecr:UploadLayerPart
+                  - ecr:CompleteLayerUpload
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource: !Sub 'arn:aws:s3:::codepipeline-${AWS::Region}-*/*'
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Purpose
+          Value: 'A2A Agents CodeBuild Service Role'
+
+Outputs:
+  DeploymentRoleArn:
+    Description: 'ARN of the deployment role'
+    Value: !GetAtt A2ADeploymentRole.Arn
+    Export:
+      Name: !Sub '${Environment}-a2a-agents-deployment-role-arn'
+
+  AppRunnerServiceRoleArn:
+    Description: 'ARN of the App Runner service role'
+    Value: !GetAtt A2AAppRunnerServiceRole.Arn
+    Export:
+      Name: !Sub '${Environment}-a2a-agents-apprunner-service-role-arn'
+
+  AppRunnerInstanceRoleArn:
+    Description: 'ARN of the App Runner instance role'
+    Value: !GetAtt A2AAppRunnerInstanceRole.Arn
+    Export:
+      Name: !Sub '${Environment}-a2a-agents-apprunner-instance-role-arn'
+
+  ECRAccessRoleArn:
+    Description: 'ARN of the ECR access role'
+    Value: !GetAtt A2AECRAccessRole.Arn
+    Export:
+      Name: !Sub '${Environment}-a2a-agents-ecr-access-role-arn'
+
+  CodeBuildServiceRoleArn:
+    Description: 'ARN of the CodeBuild service role'
+    Value: !GetAtt A2ACodeBuildServiceRole.Arn
+    Export:
+      Name: !Sub '${Environment}-a2a-agents-codebuild-service-role-arn'
+
+  DeploymentUserName:
+    Description: 'Name of the deployment user'
+    Value: !Ref A2ADeploymentUser
+    Export:
+      Name: !Sub '${Environment}-a2a-agents-deployment-user-name'
+
+  DeploymentInstanceProfile:
+    Description: 'Instance profile for deployment'
+    Value: !Ref A2ADeploymentInstanceProfile
+    Export:
+      Name: !Sub '${Environment}-a2a-agents-deployment-instance-profile'

@@ -1,0 +1,34 @@
+version: 0.2
+
+env:
+  variables:
+    IMAGE_NAME: analyzer-agent
+    IMAGE_TAG: latest
+    PORT: 10021
+
+phases:
+  pre_build:
+    commands:
+      - echo Logging in to Amazon ECR...
+      - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
+      - REPOSITORY_URI=$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_NAME
+      - IMAGE_URI=$REPOSITORY_URI:$IMAGE_TAG
+      - echo Build started on `date`
+      
+  build:
+    commands:
+      - echo Building Docker image for analyzer-agent...
+      - docker build -t $IMAGE_NAME:$IMAGE_TAG .
+      - docker tag $IMAGE_NAME:$IMAGE_TAG $IMAGE_URI
+      
+  post_build:
+    commands:
+      - echo Build completed on `date`
+      - echo Pushing the Docker images...
+      - docker push $IMAGE_URI
+      - printf '[{"name":"%s","imageUri":"%s"}]' $IMAGE_NAME $IMAGE_URI > imagedefinitions.json
+      - echo Image pushed successfully
+
+artifacts:
+  files:
+    - imagedefinitions.json

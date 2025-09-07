@@ -1,0 +1,27 @@
+version: 1.0
+runtime: docker
+build:
+  commands:
+    build:
+      - echo "Building A2A Client FastAPI server..."
+      - docker build -t a2a-client-api .
+run:
+  runtime-version: latest
+  command: python client.py
+  network:
+    port: 8080
+    env: PORT
+  vpc:
+    vpc-connector-arn: "arn:aws:apprunner:${AWS_REGION}:738983679064:vpcconnector/${ENVIRONMENT}-a2a-agents-vpc-connector/*"
+    egress-type: VPC_AND_INTERNET
+  env:
+    - name: PORT
+      value: "8080"
+    - name: FASTAPI_MODE
+      value: "true"
+    - name: TRENDING_AGENT_URL
+      value: "http://${ENVIRONMENT}-trending-agent.${AWS_REGION}.awsapprunner.com"
+    - name: ANALYZER_AGENT_URL
+      value: "http://${ENVIRONMENT}-analyzer-agent.${AWS_REGION}.awsapprunner.com"
+    - name: HOST_AGENT_URL
+      value: "http://${ENVIRONMENT}-host-agent.${AWS_REGION}.awsapprunner.com"

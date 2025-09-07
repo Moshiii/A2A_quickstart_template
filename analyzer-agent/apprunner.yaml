@@ -11,8 +11,11 @@ run:
   network:
     port: 10021
     env: PORT
+  vpc:
+    vpc-connector-arn: "arn:aws:apprunner:${AWS_REGION}:738983679064:vpcconnector/${ENVIRONMENT}-a2a-agents-vpc-connector/*"
+    egress-type: VPC_ONLY
   env:
     - name: PORT
       value: "10021"
     - name: OPENAI_API_KEY
-      value: "your-openai-api-key-here"
+      value: "${OPENAI_API_KEY}"

@@ -1,0 +1,359 @@
+# CloudFormation template for comprehensive monitoring and logging setup
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Comprehensive monitoring setup for A2A Agent deployment with alarms and dashboards'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: 'prod'
+    AllowedValues: ['dev', 'staging', 'prod']
+    Description: 'Environment name'
+  
+  AlarmEmail:
+    Type: String
+    Default: 'devops@company.com'
+    Description: 'Email address for alarm notifications'
+
+Resources:
+  # CloudWatch Log Groups for each service
+  ClientLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/apprunner/${Environment}-client/application'
+      RetentionInDays: 30
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Service
+          Value: 'client'
+
+  TrendingAgentLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/apprunner/${Environment}-trending-agent/application'
+      RetentionInDays: 30
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Service
+          Value: 'trending-agent'
+
+  AnalyzerAgentLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/apprunner/${Environment}-analyzer-agent/application'
+      RetentionInDays: 30
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Service
+          Value: 'analyzer-agent'
+
+  HostAgentLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/apprunner/${Environment}-host-agent/application'
+      RetentionInDays: 30
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Service
+          Value: 'host-agent'
+
+  # SNS Topic for Alarms
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${Environment}-a2a-agents-alarms'
+      DisplayName: 'A2A Agents Alarms'
+      Subscription:
+        - Endpoint: !Ref AlarmEmail
+          Protocol: 'email'
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  # CloudWatch Alarms for Client Service
+  ClientHighErrorRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${Environment}-client-high-error-rate'
+      AlarmDescription: 'Client service error rate is too high'
+      MetricName: 5xxStatusResponses
+      Namespace: AWS/AppRunner
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 10
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions:
+        - !Ref AlarmTopic
+      Dimensions:
+        - Name: ServiceName
+          Value: !Sub '${Environment}-client'
+      TreatMissingData: notBreaching
+
+  ClientHighLatencyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${Environment}-client-high-latency'
+      AlarmDescription: 'Client service latency is too high'
+      MetricName: RequestLatency
+      Namespace: AWS/AppRunner
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 5000
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions:
+        - !Ref AlarmTopic
+      Dimensions:
+        - Name: ServiceName
+          Value: !Sub '${Environment}-client'
+      TreatMissingData: notBreaching
+
+  # CloudWatch Alarms for Trending Agent
+  TrendingHighErrorRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${Environment}-trending-high-error-rate'
+      AlarmDescription: 'Trending agent error rate is too high'
+      MetricName: 5xxStatusResponses
+      Namespace: AWS/AppRunner
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 10
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions:
+        - !Ref AlarmTopic
+      Dimensions:
+        - Name: ServiceName
+          Value: !Sub '${Environment}-trending-agent'
+      TreatMissingData: notBreaching
+
+  TrendingHighLatencyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${Environment}-trending-high-latency'
+      AlarmDescription: 'Trending agent latency is too high'
+      MetricName: RequestLatency
+      Namespace: AWS/AppRunner
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 5000
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions:
+        - !Ref AlarmTopic
+      Dimensions:
+        - Name: ServiceName
+          Value: !Sub '${Environment}-trending-agent'
+      TreatMissingData: notBreaching
+
+  # CloudWatch Alarms for Analyzer Agent
+  AnalyzerHighErrorRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${Environment}-analyzer-high-error-rate'
+      AlarmDescription: 'Analyzer agent error rate is too high'
+      MetricName: 5xxStatusResponses
+      Namespace: AWS/AppRunner
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 10
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions:
+        - !Ref AlarmTopic
+      Dimensions:
+        - Name: ServiceName
+          Value: !Sub '${Environment}-analyzer-agent'
+      TreatMissingData: notBreaching
+
+  AnalyzerHighLatencyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${Environment}-analyzer-high-latency'
+      AlarmDescription: 'Analyzer agent latency is too high'
+      MetricName: RequestLatency
+      Namespace: AWS/AppRunner
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 5000
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions:
+        - !Ref AlarmTopic
+      Dimensions:
+        - Name: ServiceName
+          Value: !Sub '${Environment}-analyzer-agent'
+      TreatMissingData: notBreaching
+
+  # CloudWatch Alarms for Host Agent
+  HostHighErrorRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${Environment}-host-high-error-rate'
+      AlarmDescription: 'Host agent error rate is too high'
+      MetricName: 5xxStatusResponses
+      Namespace: AWS/AppRunner
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 10
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions:
+        - !Ref AlarmTopic
+      Dimensions:
+        - Name: ServiceName
+          Value: !Sub '${Environment}-host-agent'
+      TreatMissingData: notBreaching
+
+  HostHighLatencyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${Environment}-host-high-latency'
+      AlarmDescription: 'Host agent latency is too high'
+      MetricName: RequestLatency
+      Namespace: AWS/AppRunner
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 5000
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions:
+        - !Ref AlarmTopic
+      Dimensions:
+        - Name: ServiceName
+          Value: !Sub '${Environment}-host-agent'
+      TreatMissingData: notBreaching
+
+  # Enhanced CloudWatch Dashboard
+  MonitoringDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub '${Environment}-a2a-agents-dashboard'
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "metric",
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "metrics": [
+                  [ "AWS/AppRunner", "RequestCount", "ServiceName", "${Environment}-client" ],
+                  [ ".", "RequestCount", "ServiceName", "${Environment}-trending-agent" ],
+                  [ ".", "RequestCount", "ServiceName", "${Environment}-analyzer-agent" ],
+                  [ ".", "RequestCount", "ServiceName", "${Environment}-host-agent" ]
+                ],
+                "view": "timeSeries",
+                "stacked": false,
+                "region": "${AWS::Region}",
+                "title": "Request Count by Service",
+                "period": 300
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "metrics": [
+                  [ "AWS/AppRunner", "RequestLatency", "ServiceName", "${Environment}-client" ],
+                  [ ".", "RequestLatency", "ServiceName", "${Environment}-trending-agent" ],
+                  [ ".", "RequestLatency", "ServiceName", "${Environment}-analyzer-agent" ],
+                  [ ".", "RequestLatency", "ServiceName", "${Environment}-host-agent" ]
+                ],
+                "view": "timeSeries",
+                "stacked": false,
+                "region": "${AWS::Region}",
+                "title": "Average Latency by Service",
+                "period": 300,
+                "yAxis": {
+                  "left": {
+                    "label": "Milliseconds"
+                  }
+                }
+              }
+            },
+            {
+              "type": "metric",
+              "x": 0,
+              "y": 6,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "metrics": [
+                  [ "AWS/AppRunner", "5xxStatusResponses", "ServiceName", "${Environment}-client" ],
+                  [ ".", "5xxStatusResponses", "ServiceName", "${Environment}-trending-agent" ],
+                  [ ".", "5xxStatusResponses", "ServiceName", "${Environment}-analyzer-agent" ],
+                  [ ".", "5xxStatusResponses", "ServiceName", "${Environment}-host-agent" ]
+                ],
+                "view": "timeSeries",
+                "stacked": false,
+                "region": "${AWS::Region}",
+                "title": "5xx Errors by Service",
+                "period": 300
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12,
+              "y": 6,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "metrics": [
+                  [ "AWS/AppRunner", "CPUUtilization", "ServiceName", "${Environment}-client" ],
+                  [ ".", "CPUUtilization", "ServiceName", "${Environment}-trending-agent" ],
+                  [ ".", "CPUUtilization", "ServiceName", "${Environment}-analyzer-agent" ],
+                  [ ".", "CPUUtilization", "ServiceName", "${Environment}-host-agent" ]
+                ],
+                "view": "timeSeries",
+                "stacked": false,
+                "region": "${AWS::Region}",
+                "title": "CPU Utilization by Service",
+                "period": 300,
+                "yAxis": {
+                  "left": {
+                    "label": "Percentage",
+                    "min": 0,
+                    "max": 100
+                  }
+                }
+              }
+            },
+            {
+              "type": "log",
+              "x": 0,
+              "y": 12,
+              "width": 24,
+              "height": 6,
+              "properties": {
+                "query": "SOURCE '/aws/apprunner/${Environment}-client/application' | SOURCE '/aws/apprunner/${Environment}-trending-agent/application' | SOURCE '/aws/apprunner/${Environment}-analyzer-agent/application' | SOURCE '/aws/apprunner/${Environment}-host-agent/application' | fields @timestamp, @message | filter @message like /ERROR/ | sort @timestamp desc | limit 50",
+                "region": "${AWS::Region}",
+                "title": "Recent Errors - All Services",
+                "queryLanguage": "cwli"
+              }
+            }
+          ]
+        }
+
+Outputs:
+  AlarmTopicArn:
+    Description: 'SNS Topic ARN for alarms'
+    Value: !Ref AlarmTopic
+    Export:
+      Name: !Sub '${Environment}-a2a-agents-alarm-topic-arn'
+  
+  DashboardURL:
+    Description: 'CloudWatch Dashboard URL'
+    Value: !Sub 'https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=${Environment}-a2a-agents-dashboard'
+    Export:
+      Name: !Sub '${Environment}-a2a-agents-dashboard-url'
