@@ -141,7 +141,7 @@ async def run_server(create_agent_function, port: int, name: str):
         app = create_agent_function()
         log_a2a_function_call("app.build()", f"server: {name}, app_type: {type(app).__name__}")
         
-        config = uvicorn.Config(app.build(), host="127.0.0.1", port=port, log_level="error", loop="asyncio")
+        config = uvicorn.Config(app.build(), host="0.0.0.0", port=port, log_level="error", loop="asyncio")
         log_a2a_function_call("uvicorn.Config()", f"host: 127.0.0.1, port: {port}, log_level: error, loop: asyncio")
         
         server = uvicorn.Server(config)

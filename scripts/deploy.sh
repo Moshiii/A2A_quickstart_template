@@ -114,7 +114,7 @@ build_and_push_image() {
     log_info "Building and pushing $agent_name..."
     
     # Build image
-    docker build -t "$agent_name" "$agent_dir"
+    docker build --platform linux/amd64 -t "$agent_name" "$agent_dir"
     
     # Tag for ECR
     docker tag "$agent_name:latest" "$ECR_REGISTRY/$agent_name:latest"
@@ -188,9 +188,9 @@ deploy_app_runner_service() {
     fi
     
     # Determine egress type
-    local egress_type="VPC_ONLY"
+    local egress_type="VPC"
     if [ "$is_public" = "true" ]; then
-        egress_type="VPC_AND_INTERNET"
+        egress_type="DEFAULT"
     fi
 
     # Check if service already exists
@@ -215,6 +215,9 @@ deploy_app_runner_service() {
                     },
                     \"ImageRepositoryType\": \"ECR\"
                 },
+                \"AuthenticationConfiguration\": {
+                    \"AccessRoleArn\": \"arn:aws:iam::${AWS_ACCOUNT_ID}:role/service-role/AppRunnerECRAccessRole\"
+                },
                 \"AutoDeploymentsEnabled\": true
             }" \
             --network-configuration "{
@@ -223,6 +226,14 @@ deploy_app_runner_service() {
                     \"VpcConnectorArn\": \"${vpc_connector_arn}\"
                 }
             }" \
+            --health-check-configuration '{
+                "Protocol": "HTTP",
+                "Path": "/.well-known/agent.json",
+                "Interval": 10,
+                "Timeout": 5,
+                "HealthyThreshold": 2,
+                "UnhealthyThreshold": 5
+            }' \
             --region "$AWS_REGION" > "/tmp/${service_name}-service.json"
     else
         # Create new service
@@ -242,6 +253,9 @@ deploy_app_runner_service() {
                     },
                     \"ImageRepositoryType\": \"ECR\"
                 },
+                \"AuthenticationConfiguration\": {
+                    \"AccessRoleArn\": \"arn:aws:iam::${AWS_ACCOUNT_ID}:role/service-role/AppRunnerECRAccessRole\"
+                },
                 \"AutoDeploymentsEnabled\": true
             }" \
             --network-configuration "{
@@ -253,6 +267,14 @@ deploy_app_runner_service() {
             --instance-configuration '{
                 "Cpu": "0.5 vCPU",
                 "Memory": "1 GB"
+            }' \
+            --health-check-configuration '{
+                "Protocol": "HTTP",
+                "Path": "/.well-known/agent.json",
+                "Interval": 10,
+                "Timeout": 5,
+                "HealthyThreshold": 2,
+                "UnhealthyThreshold": 5
             }' \
             --region "$AWS_REGION" > "/tmp/${service_name}-service.json"
     fi
@@ -329,10 +351,10 @@ main() {
     log_info "VPC Connector ARN: $vpc_connector_arn"
     
     # Build and push images
-    build_and_push_image "trending-agent" "trending-agent"
-    build_and_push_image "analyzer-agent" "analyzer-agent"
-    build_and_push_image "host-agent" "host-agent"
-    build_and_push_image "client" "client"
+    #build_and_push_image "trending-agent" "trending-agent"
+    #build_and_push_image "analyzer-agent" "analyzer-agent"
+    #build_and_push_image "host-agent" "host-agent"
+    #build_and_push_image "client" "client"
     
     # Deploy private services first (VPC-only)
     deploy_app_runner_service "${ENVIRONMENT}-trending-agent" "trending-agent" "10020" "false" "$vpc_connector_arn"
