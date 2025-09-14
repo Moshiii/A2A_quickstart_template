@@ -219,7 +219,12 @@ async def get_agents() -> List[Dict[str, Any]]:
             try:
                 resp = await httpx_client.get(f"{agent_url}{AGENT_CARD_WELL_KNOWN_PATH}")
                 resp.raise_for_status()
-                fetched_cards.append(resp.json())
+                card = resp.json()
+                # Always override card url with the source URL we used to fetch it
+                # to avoid relying on hardcoded/local URLs inside agent containers.
+                if isinstance(card, dict):
+                    card["url"] = str(agent_url).rstrip("/")
+                fetched_cards.append(card)
             except Exception:
                 continue
     return fetched_cards

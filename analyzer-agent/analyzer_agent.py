@@ -1,5 +1,6 @@
 
 import asyncio
+import os
 from typing import Any, AsyncGenerator
 
 from pydantic_ai import Agent
@@ -189,7 +190,7 @@ class AnalyzerAgentExecutor:
 def main():
     analyzer_agent_card = AgentCard(
         name="Trend Analyzer Agent",
-        url="http://localhost:10021",
+        url=os.getenv("AGENT_BASE_URL", f"http://localhost:{int(os.getenv('PORT', '10021'))}"),
         description="Performs deep analysis of trends with quantitative data",
         version="1.0",
         capabilities=AgentCapabilities(streaming=True),
@@ -213,7 +214,6 @@ def main():
     def create_agent():
         return create_agent_a2a_server(AnalyzerAgentExecutor(), analyzer_agent_card)
 
-    import os
     port = int(os.getenv("PORT", 10021))
     asyncio.run(run_server(create_agent, port, "Analyzer Agent"))
 

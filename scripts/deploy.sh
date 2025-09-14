@@ -352,6 +352,55 @@ get_private_service_hostname() {
     echo "$fallback"
 }
 
+# Update an agent service to set AGENT_BASE_URL (keeps private ingress + VPC egress)
+update_agent_base_url() {
+    local service_name=$1
+    local agent_name=$2
+    local port=$3
+    local vpc_connector_arn=$4
+    local agent_base_url=$5
+
+    local existing_arn=$(aws apprunner list-services --region "$AWS_REGION" --query "ServiceSummaryList[?ServiceName=='$service_name'].ServiceArn" --output text)
+    if [ -z "$existing_arn" ] || [ "$existing_arn" = "None" ]; then
+        log_error "Service $service_name not found for AGENT_BASE_URL update"
+        return 1
+    fi
+
+    local network_config='{"IngressConfiguration":{"IsPubliclyAccessible": false}, "EgressConfiguration":{"EgressType": "VPC", "VpcConnectorArn": "'"${vpc_connector_arn}"'"}}'
+
+    # Build baseline runtime env
+    local runtime_env="\"PORT\": \"${port}\", \"ENVIRONMENT\": \"${ENVIRONMENT}\", \"AWS_REGION\": \"${AWS_REGION}\", \"AGENT_BASE_URL\": \"${agent_base_url}\""
+
+    # OPENAI_API_KEY support (runtime secret if not set)
+    local secrets_fragment=""
+    if [ -z "$OPENAI_API_KEY" ]; then
+        local openai_key_arn="arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${ENVIRONMENT}-openai-api-key"
+        secrets_fragment=", \"RuntimeEnvironmentSecrets\": [{ \"Name\": \"OPENAI_API_KEY\", \"Value\": \"${openai_key_arn}\" }]"
+    else
+        runtime_env="${runtime_env}, \"OPENAI_API_KEY\": \"${OPENAI_API_KEY}\""
+    fi
+
+    log_info "Updating $service_name AGENT_BASE_URL to $agent_base_url"
+    aws apprunner update-service \
+        --service-arn "$existing_arn" \
+        --source-configuration "{
+            \"ImageRepository\": {
+                \"ImageIdentifier\": \"${ECR_REGISTRY}/${agent_name}:latest\",
+                \"ImageConfiguration\": {
+                    \"Port\": \"${port}\",
+                    \"RuntimeEnvironmentVariables\": { ${runtime_env} }${secrets_fragment}
+                },
+                \"ImageRepositoryType\": \"ECR\"
+            },
+            \"AuthenticationConfiguration\": {
+                \"AccessRoleArn\": \"arn:aws:iam::${AWS_ACCOUNT_ID}:role/service-role/AppRunnerECRAccessRole\"
+            },
+            \"AutoDeploymentsEnabled\": true
+        }" \
+        --network-configuration "$network_config" \
+        --region "$AWS_REGION" > "/tmp/${service_name}-update.json"
+}
+
 # Deploy App Runner service
 deploy_app_runner_service() {
     local service_name=$1
@@ -595,6 +644,11 @@ main() {
 
     # Set MCP agent URLs env var (comma-separated)
     export MCP_AGENT_URLS="${openai_url},${trending_url},${analyzer_url}"
+
+    # Update AGENT_BASE_URL on each agent so their cards self-report correctly
+    update_agent_base_url "${ENVIRONMENT}-openai-agent" "openai-agent" "9999" "$vpc_connector_arn" "$openai_url"
+    update_agent_base_url "${ENVIRONMENT}-trending-agent" "trending-agent" "10020" "$vpc_connector_arn" "$trending_url"
+    update_agent_base_url "${ENVIRONMENT}-analyzer-agent" "analyzer-agent" "10021" "$vpc_connector_arn" "$analyzer_url"
 
     # Deploy public MCP server (REST API) with private agent URLs
     deploy_app_runner_service "${ENVIRONMENT}-mcp-server" "mcp-server" "8080" "true" "$vpc_connector_arn"

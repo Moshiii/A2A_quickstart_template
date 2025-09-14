@@ -1,5 +1,6 @@
 
 import asyncio
+import os
 from typing import Any, AsyncGenerator
 
 from pydantic_ai import Agent
@@ -193,7 +194,7 @@ class TrendingAgentExecutor:
 def main():
     trending_agent_card = AgentCard(
         name="Trending Topics Agent",
-        url="http://localhost:10020",
+        url=os.getenv("AGENT_BASE_URL", f"http://localhost:{int(os.getenv('PORT', '10020'))}"),
         description="Searches the web for current trending topics from social media",
         version="1.0",
         capabilities=AgentCapabilities(streaming=True),
@@ -217,7 +218,6 @@ def main():
     def create_agent():
         return create_agent_a2a_server(TrendingAgentExecutor(), trending_agent_card)
 
-    import os
     port = int(os.getenv("PORT", 10020))
     asyncio.run(run_server(create_agent, port, "Trending Agent"))
 

@@ -19,10 +19,14 @@ from __future__ import annotations
 import asyncio
 import sys
 import json
+import os
 import httpx
 from typing import List, Dict, Any
 
-SERVER_URL = "http://127.0.0.1:8080"  # REST API base URL
+import dotenv
+dotenv.load_dotenv()
+
+SERVER_URL = os.getenv("MCP_SERVER_URL", "http://127.0.0.1:8080")  # REST API base URL
 
 class MCPRestClient:
     """REST API client for ISEK MCP server."""

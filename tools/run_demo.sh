@@ -10,11 +10,18 @@
 
 set -euo pipefail
 
-# Configuration
-SERVER_URL="http://127.0.0.1:8080"
-OPENAI_AGENT_URL="http://127.0.0.1:9999"
-TRENDING_AGENT_URL="http://127.0.0.1:10020"
-ANALYZER_AGENT_URL="http://127.0.0.1:10021"
+# Configuration (from .env if present; falls back to localhost)
+if [[ -f "${PWD}/.env" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  . "${PWD}/.env"
+  set +a
+fi
+
+SERVER_URL="${MCP_SERVER_URL:-http://127.0.0.1:8080}"
+OPENAI_AGENT_URL="${OPENAI_AGENT_URL:-http://127.0.0.1:9999}"
+TRENDING_AGENT_URL="${TRENDING_AGENT_URL:-http://127.0.0.1:10020}"
+ANALYZER_AGENT_URL="${ANALYZER_AGENT_URL:-http://127.0.0.1:10021}"
 
 # Default queries for testing
 QUERY=${1:-"Analyze the current trends in AI technology"}

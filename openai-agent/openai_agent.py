@@ -1,5 +1,6 @@
 
 import asyncio
+import os
 from typing import Any, AsyncGenerator
 import dotenv
 from pydantic_ai import Agent
@@ -117,9 +118,11 @@ class OpenAIAgentExecutor:
 def create_agent():
     """Create and configure the OpenAI agent server."""
     log_system_event("Creating OpenAI Agent server")
+    port = int(os.getenv("PORT", "9999"))
+    base_url = os.getenv("AGENT_BASE_URL", f"http://localhost:{port}")
     agent_card = AgentCard(
         name="OpenAI Agent",
-        url="http://localhost:9999",
+        url=base_url,
         description="Simple OpenAI GPT-4 wrapper agent",
         version="1.0",
         capabilities=AgentCapabilities(
@@ -147,8 +150,9 @@ def create_agent():
 
 def main():
     """Run the OpenAI agent server."""
-    log_agent_start("OpenAI Agent", 9999)
-    asyncio.run(run_server(create_agent, 9999, "OpenAI Agent"))
+    port = int(os.getenv("PORT", "9999"))
+    log_agent_start("OpenAI Agent", port)
+    asyncio.run(run_server(create_agent, port, "OpenAI Agent"))
 
 if __name__ == "__main__":
     main()
