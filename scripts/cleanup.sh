@@ -38,7 +38,7 @@ log_error() {
 delete_app_runner_services() {
     log_info "Deleting App Runner services..."
     
-    local services=("${ENVIRONMENT}-client" "${ENVIRONMENT}-host-agent" "${ENVIRONMENT}-analyzer-agent" "${ENVIRONMENT}-trending-agent")
+    local services=("${ENVIRONMENT}-mcp-server" "${ENVIRONMENT}-host-agent" "${ENVIRONMENT}-analyzer-agent" "${ENVIRONMENT}-trending-agent")
     
     for service in "${services[@]}"; do
         log_info "Deleting service: $service"
@@ -70,7 +70,7 @@ delete_app_runner_services() {
 delete_ecr_repositories() {
     log_info "Deleting ECR repositories..."
     
-    local repositories=("trending-agent" "analyzer-agent" "host-agent" "client")
+    local repositories=("mcp-server" "host-agent" "trending-agent" "analyzer-agent")
     
     for repo in "${repositories[@]}"; do
         log_info "Deleting ECR repository: $repo"

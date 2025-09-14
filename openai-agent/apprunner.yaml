@@ -1,0 +1,22 @@
+version: 1.0
+runtime: docker
+build:
+  commands:
+    build:
+      - echo "Building openai agent..."
+      - docker build -t openai-agent .
+run:
+  runtime-version: latest
+  command: python openai_agent.py
+  network:
+    port: 9999
+    env: PORT
+  vpc:
+    vpc-connector-arn: "arn:aws:apprunner:${AWS_REGION}:738983679064:vpcconnector/${ENVIRONMENT}-a2a-agents-vpc-connector/*"
+    egress-type: VPC_ONLY
+  env:
+    - name: PORT
+      value: "9999"
+    - name: OPENAI_API_KEY
+      value: "${OPENAI_API_KEY}"
+

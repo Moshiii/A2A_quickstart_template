@@ -14,10 +14,10 @@
 
 This SOP outlines the procedures for deploying, managing, and maintaining the A2A (Agent-to-Agent) ecosystem on AWS App Runner. The system consists of 4 microservices deployed with VPC isolation:
 
-- **Client Agent** (Public): Internet-facing service with VPC connectivity for internal communication
+- **MCP Server** (Public): Internet-facing REST API for agent discovery and invocation
 - **Trending Agent** (Private): VPC-only service for trend discovery
 - **Analyzer Agent** (Private): VPC-only service for trend analysis  
-- **Host Agent** (Private): VPC-only service for orchestration
+- **OpenAI Agent** (Private): VPC-only GPT-backed service
 
 ### Architecture
 ```
@@ -25,7 +25,7 @@ Internet
     │
     ▼
 ┌─────────────────┐
-│   Client Agent  │ ← Public Access + VPC connectivity
+│ MCP Server      │ ← Public Access + VPC connectivity
 │  (App Runner)   │
 └─────────────────┘
     │
@@ -41,8 +41,8 @@ Internet
 │           └─────────────┼──────────────┘
 │                         │
 │  ┌─────────────────────┐ │
-│  │    Host Agent       │ │
-│  │    (VPC-only)       │ │
+│  │  OpenAI Agent       │ │
+│  │   (VPC-only)        │ │
 │  └─────────────────────┘ │
 └─────────────────────────────────────────┘
 ```
@@ -156,7 +156,7 @@ aws cloudformation deploy \
 #### Option B: Selective Updates
 ```bash
 # Update specific service
-./scripts/update-services.sh --service client
+./scripts/update-services.sh --service mcp-server
 
 # Update all services with new images only
 ./scripts/update-services.sh --service all --image-only
@@ -211,8 +211,8 @@ aws cloudformation describe-stacks \
 - **Active Instances**: Auto-scaling status
 
 #### Health Check Endpoints
-- Client: `https://your-client-url/.well-known/agent.json`
-- Private agents: Only accessible through VPC
+- MCP Server: `https://<mcp-server-url>/v1/health`
+- Private agents: Only accessible through VPC (agent-card at `/.well-known/agent-card.json`)
 
 #### Automated Alerts
 Alarms are configured for:
@@ -227,14 +227,14 @@ Alerts are sent to the configured email address.
 #### View Real-time Logs
 ```bash
 # View logs for all services
-aws logs tail /aws/apprunner/${ENVIRONMENT}-client/application --follow
+aws logs tail /aws/apprunner/${ENVIRONMENT}-mcp-server/application --follow
 aws logs tail /aws/apprunner/${ENVIRONMENT}-trending-agent/application --follow
 aws logs tail /aws/apprunner/${ENVIRONMENT}-analyzer-agent/application --follow
 aws logs tail /aws/apprunner/${ENVIRONMENT}-host-agent/application --follow
 
 # View errors across all services
 aws logs filter-log-events \
-    --log-group-name "/aws/apprunner/${ENVIRONMENT}-client/application" \
+    --log-group-name "/aws/apprunner/${ENVIRONMENT}-mcp-server/application" \
     --filter-pattern "ERROR" \
     --start-time $(date -d '1 hour ago' +%s)000
 ```
@@ -254,7 +254,7 @@ aws logs filter-log-events \
 - Service availability > 99.9%
 
 #### Automated Scaling
-- **Client**: 1-3 instances (0.5 vCPU, 1 GB)
+- **Orchestrator**: 1-3 instances (0.5 vCPU, 1 GB)
 - **Private Agents**: 1-3 instances each (0.5 vCPU, 1 GB)
 - Auto-scaling based on CPU and request metrics
 
@@ -264,7 +264,7 @@ aws logs filter-log-events \
 aws cloudwatch get-metric-statistics \
     --namespace AWS/AppRunner \
     --metric-name RequestLatency \
-    --dimensions Name=ServiceName,Value=${ENVIRONMENT}-client \
+    --dimensions Name=ServiceName,Value=${ENVIRONMENT}-mcp-server \
     --start-time $(date -d '1 hour ago' --iso-8601) \
     --end-time $(date --iso-8601) \
     --period 300 \
@@ -325,7 +325,7 @@ aws apprunner describe-vpc-connector --vpc-connector-arn <arn> --region ${AWS_RE
 # Check security groups
 aws ec2 describe-security-groups --group-ids <sg-id> --region ${AWS_REGION}
 
-# Test connectivity from client
+# Test connectivity from orchestrator
 curl -v https://<private-agent-url>/.well-known/agent.json
 ```
 
@@ -551,8 +551,8 @@ export AWS_REGION="us-east-1"
 ./scripts/validate-deployment.sh
 
 # Manual verification
-curl https://<client-url>/.well-known/agent.json
-curl https://<client-url>/health
+curl https://<mcp-server-url>/v1/health
+curl https://<mcp-server-url>/v1/agents
 ```
 
 ---
@@ -757,7 +757,7 @@ echo "Emergency maintenance completed" | mail -s "A2A System Status" stakeholder
 #### Script Options
 ```bash
 # Update scripts
---service <name>     # client|trending-agent|analyzer-agent|host-agent|all
+--service <name>     # mcp-server|trending-agent|analyzer-agent|openai-agent|all
 --image-only        # Update Docker images only
 --config-only       # Update configuration only
 --environment <env>  # dev|staging|prod
@@ -777,11 +777,11 @@ aws apprunner list-services --region ${AWS_REGION}
 
 # Get service details
 aws apprunner describe-service \
-    --service-arn "arn:aws:apprunner:${AWS_REGION}:738983679064:service/${ENVIRONMENT}-client/*" \
+    --service-arn "arn:aws:apprunner:${AWS_REGION}:738983679064:service/${ENVIRONMENT}-mcp-server/*" \
     --region ${AWS_REGION}
 
 # Get service logs
-aws logs tail "/aws/apprunner/${ENVIRONMENT}-client/application" --follow
+aws logs tail "/aws/apprunner/${ENVIRONMENT}-mcp-server/application" --follow
 
 # Check VPC connector
 aws apprunner list-vpc-connectors --region ${AWS_REGION}
@@ -793,7 +793,7 @@ aws apprunner list-vpc-connectors --region ${AWS_REGION}
 aws ecr describe-repositories --region ${AWS_REGION}
 
 # List images in repository
-aws ecr list-images --repository-name client --region ${AWS_REGION}
+aws ecr list-images --repository-name mcp-server --region ${AWS_REGION}
 
 # Get login token for ECR
 aws ecr get-login-password --region ${AWS_REGION} | docker login --username AWS --password-stdin 738983679064.dkr.ecr.${AWS_REGION}.amazonaws.com
@@ -826,7 +826,7 @@ docker build -t trending-agent .
 docker run -p 10020:10020 -e OPENAI_API_KEY=$OPENAI_API_KEY trending-agent
 
 # Test health check
-curl http://localhost:10020/.well-known/agent.json
+curl http://localhost:10020/.well-known/agent-card.json
 
 # Build all services
 docker-compose build
@@ -836,12 +836,10 @@ docker-compose up -d
 #### Local Testing
 ```bash
 # Run local test suite
-docker-compose --profile test run --rm client
+docker-compose --profile test run --rm mcp-server
 
 # Test individual endpoints
-curl -X POST http://localhost:8080/test/trending \
-    -H "Content-Type: application/json" \
-    -d '{"message": "test"}'
+curl -s http://localhost:8080/v1/agents | jq
 ```
 
 ### 10.4 Reference Links

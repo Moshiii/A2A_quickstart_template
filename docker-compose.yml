@@ -1,6 +1,44 @@
 version: '3.8'
 
 services:
+  mcp-server:
+    build:
+      context: ./mcp-server
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - AGENT_URLS=http://openai-agent:9999,http://trending-agent:10020,http://analyzer-agent:10021
+    depends_on:
+      trending-agent:
+        condition: service_healthy
+      analyzer-agent:
+        condition: service_healthy
+      openai-agent:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+  openai-agent:
+    build:
+      context: ./openai-agent
+      dockerfile: Dockerfile
+    ports:
+      - "9999:9999"
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9999/.well-known/agent-card.json"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
   trending-agent:
     build:
       context: ./trending-agent
@@ -10,7 +48,7 @@ services:
     environment:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:10020/.well-known/agent.json"]
+      test: ["CMD", "curl", "-f", "http://localhost:10020/.well-known/agent-card.json"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -26,54 +64,12 @@ services:
     environment:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:10021/.well-known/agent.json"]
+      test: ["CMD", "curl", "-f", "http://localhost:10021/.well-known/agent-card.json"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 40s
     restart: unless-stopped
-
-  host-agent:
-    build:
-      context: ./host-agent
-      dockerfile: Dockerfile
-    ports:
-      - "10022:10022"
-    environment:
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-      - TRENDING_AGENT_URL=http://trending-agent:10020
-      - ANALYZER_AGENT_URL=http://analyzer-agent:10021
-    depends_on:
-      trending-agent:
-        condition: service_healthy
-      analyzer-agent:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:10022/.well-known/agent.json"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
-    restart: unless-stopped
-
-  client:
-    build:
-      context: ./client
-      dockerfile: Dockerfile
-    environment:
-      - TRENDING_AGENT_URL=http://trending-agent:10020
-      - ANALYZER_AGENT_URL=http://analyzer-agent:10021
-      - HOST_AGENT_URL=http://host-agent:10022
-    depends_on:
-      trending-agent:
-        condition: service_healthy
-      analyzer-agent:
-        condition: service_healthy
-      host-agent:
-        condition: service_healthy
-    profiles:
-      - test
-    restart: "no"
 
 networks:
   default:

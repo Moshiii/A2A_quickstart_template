@@ -1,0 +1,16 @@
+# A2A Agents Deployment URLs
+# Environment: prod
+# AWS Account: 738983679064
+# Region: us-east-1
+# Deployed: Sun Sep 14 17:07:44 CST 2025
+
+# Public Endpoint
+MCP_SERVER_URL=https://vrq5trnz3z.us-east-1.awsapprunner.com
+
+# Private Endpoints (VPC-only)
+TRENDING_AGENT_URL=https://yn3msv6caq.us-east-1.awsapprunner.com
+ANALYZER_AGENT_URL=https://fmfnsrdymz.us-east-1.awsapprunner.com
+OPENAI_AGENT_URL=https://jspuwbqm88.us-east-1.awsapprunner.com
+
+# Test the deployment
+# curl https://vrq5trnz3z.us-east-1.awsapprunner.com/v1/health

@@ -40,7 +40,7 @@ usage() {
     echo "Usage: $0 [OPTIONS]"
     echo ""
     echo "Options:"
-    echo "  -s, --service SERVICE    Rollback specific service (client|trending-agent|analyzer-agent|host-agent|all)"
+    echo "  -s, --service SERVICE    Rollback specific service (mcp-server|openai-agent|trending-agent|analyzer-agent|all)"
     echo "  -t, --tag TAG           ECR image tag to rollback to (default: previous)"
     echo "  -f, --force             Force rollback without confirmation"
     echo "  -d, --delete            Delete services instead of rollback"
@@ -49,7 +49,7 @@ usage() {
     echo "  -h, --help             Show this help message"
     echo ""
     echo "Examples:"
-    echo "  $0 --service client                    # Rollback client to previous version"
+    echo "  $0 --service mcp-server                # Rollback MCP server to previous version"
     echo "  $0 --service all --tag v1.0.0         # Rollback all services to v1.0.0"
     echo "  $0 --service trending-agent --delete   # Delete trending agent service"
     echo "  $0 --service all --force              # Force rollback all services"
@@ -320,9 +320,9 @@ main() {
     
     case "$SERVICE" in
         all)
-            services_to_process=("client" "trending-agent" "analyzer-agent" "host-agent")
+            services_to_process=("mcp-server" "openai-agent" "trending-agent" "analyzer-agent")
             ;;
-        client|trending-agent|analyzer-agent|host-agent)
+        mcp-server|openai-agent|trending-agent|analyzer-agent)
             services_to_process=("$SERVICE")
             ;;
         *)

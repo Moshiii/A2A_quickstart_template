@@ -1,6 +1,0 @@
-a2a
-python-dotenv
-httpx
-fastapi
-uvicorn[standard]
-pydantic

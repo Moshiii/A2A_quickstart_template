@@ -1,5 +1,5 @@
 # Use Python 3.11 slim image with security updates
-FROM python:3.11-slim-bullseye
+FROM public.ecr.aws/docker/library/python:3.11-slim-bullseye
 
 # Set working directory
 WORKDIR /app
@@ -33,16 +33,14 @@ RUN chown -R appuser:appuser /app
 # Switch to non-root user
 USER appuser
 
-# Set environment variable to run in FastAPI mode
-ENV FASTAPI_MODE=true
-ENV PORT=8080
-
-# Expose the port
+# Expose port
 EXPOSE 8080
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8080/health || exit 1
+    CMD curl -f http://localhost:8080/v1/health || exit 1
 
-# Run the FastAPI server
-CMD ["python", "client.py"]
+# Run the application
+CMD ["python", "mcp_server.py", "--host", "0.0.0.0", "--port", "8080", "--mode", "rest"]
+
+

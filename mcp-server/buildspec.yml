@@ -2,9 +2,9 @@ version: 0.2
 
 env:
   variables:
-    IMAGE_NAME: host-agent
+    IMAGE_NAME: mcp-server
     IMAGE_TAG: latest
-    PORT: 10022
+    PORT: 8080
 
 phases:
   pre_build:
@@ -17,7 +17,7 @@ phases:
       
   build:
     commands:
-      - echo Building Docker image for host-agent...
+      - echo Building Docker image for mcp-server...
       - docker build -t $IMAGE_NAME:$IMAGE_TAG .
       - docker tag $IMAGE_NAME:$IMAGE_TAG $IMAGE_URI
       
@@ -32,3 +32,4 @@ phases:
 artifacts:
   files:
     - imagedefinitions.json
+

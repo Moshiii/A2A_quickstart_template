@@ -73,17 +73,16 @@ test_service_health() {
     
     log_info "Testing health endpoint for $service_name"
     
-    # Test .well-known/agent.json endpoint
-    local response=$(curl -s -o /dev/null -w "%{http_code}" "https://$service_url/.well-known/agent.json" 2>/dev/null || echo "000")
+    # Prefer REST health for MCP Server, agent-card for agents
+    local path="/.well-known/agent-card.json"
+    if [[ "$service_name" == "MCP Server" ]]; then
+        path="/v1/health"
+    fi
+    local response=$(curl -s -o /dev/null -w "%{http_code}" "https://$service_url$path" 2>/dev/null || echo "000")
     
     if [ "$response" = "200" ]; then
         log_success "$service_name health check passed (HTTP $response)"
         
-        # Get agent info
-        local agent_info=$(curl -s "https://$service_url/.well-known/agent.json" 2>/dev/null)
-        if [ ! -z "$agent_info" ]; then
-            log_info "Agent info: $(echo $agent_info | jq -c '.' 2>/dev/null || echo $agent_info)"
-        fi
         return 0
     else
         log_error "$service_name health check failed (HTTP $response)"
@@ -93,49 +92,29 @@ test_service_health() {
 
 # Test inter-service communication
 test_inter_service_communication() {
-    local client_url=$1
+    local mcp_url=$1
     
-    log_info "Testing inter-service communication through client"
+    log_info "Testing inter-service communication via MCP REST API"
     
-    # Test trending agent through client
-    local test_payload='{"message": "test trending topics"}'
-    local response=$(curl -s -X POST \
-        -H "Content-Type: application/json" \
-        -d "$test_payload" \
-        "https://$client_url/test/trending" 2>/dev/null || echo "ERROR")
-    
-    if [[ "$response" == *"ERROR"* ]]; then
-        log_error "Failed to communicate with trending agent through client"
+    # List agents
+    local agents=$(curl -s "https://$mcp_url/v1/agents" 2>/dev/null || echo "[]")
+    if [ "$agents" = "[]" ]; then
+        log_error "No agents discovered by MCP server"
         return 1
     else
-        log_success "Successfully communicated with trending agent"
+        log_success "MCP server returned agents"
     fi
     
-    # Test analyzer agent through client
-    response=$(curl -s -X POST \
-        -H "Content-Type: application/json" \
-        -d "$test_payload" \
-        "https://$client_url/test/analyzer" 2>/dev/null || echo "ERROR")
-    
-    if [[ "$response" == *"ERROR"* ]]; then
-        log_error "Failed to communicate with analyzer agent through client"
-        return 1
-    else
-        log_success "Successfully communicated with analyzer agent"
-    fi
-    
-    # Test host agent through client
-    response=$(curl -s -X POST \
-        -H "Content-Type: application/json" \
-        -d "$test_payload" \
-        "https://$client_url/test/host" 2>/dev/null || echo "ERROR")
-    
-    if [[ "$response" == *"ERROR"* ]]; then
-        log_error "Failed to communicate with host agent through client"
-        return 1
-    else
-        log_success "Successfully communicated with host agent"
-    fi
+    # Invoke each agent with a simple query
+    for agent_name in $(echo "$agents" | jq -r '.[].name' 2>/dev/null); do
+        local payload=$(jq -n --arg name "$agent_name" --arg q "health check" '{agent_name:$name, agent_inputs:{query:$q}}')
+        local code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" -d "$payload" "https://$mcp_url/v1/invoke" 2>/dev/null || echo "000")
+        if [ "$code" = "200" ]; then
+            log_success "Invoke succeeded for agent: $agent_name"
+        else
+            log_warning "Invoke failed for agent: $agent_name (HTTP $code)"
+        fi
+    done
     
     return 0
 }
@@ -212,7 +191,7 @@ check_vpc_connector() {
 check_ecr_repositories() {
     log_info "Checking ECR repositories..."
     
-    local repositories=("trending-agent" "analyzer-agent" "host-agent" "client")
+    local repositories=("mcp-server" "openai-agent" "trending-agent" "analyzer-agent")
     local all_exist=true
     
     for repo in "${repositories[@]}"; do
@@ -294,7 +273,7 @@ main() {
     fi
     
     # Check service status
-    local services=("${ENVIRONMENT}-client" "${ENVIRONMENT}-trending-agent" "${ENVIRONMENT}-analyzer-agent" "${ENVIRONMENT}-host-agent")
+    local services=("${ENVIRONMENT}-mcp-server" "${ENVIRONMENT}-trending-agent" "${ENVIRONMENT}-analyzer-agent" "${ENVIRONMENT}-openai-agent")
     for service in "${services[@]}"; do
         if ! check_service_status "$service"; then
             validation_failed=true
@@ -303,8 +282,8 @@ main() {
     
     # Get service URLs
     log_info "Getting service URLs..."
-    local client_url=$(aws apprunner describe-service \
-        --service-arn "$(aws apprunner list-services --region "$AWS_REGION" --query "ServiceSummaryList[?ServiceName=='${ENVIRONMENT}-client'].ServiceArn" --output text)" \
+    local mcp_url=$(aws apprunner describe-service \
+        --service-arn "$(aws apprunner list-services --region "$AWS_REGION" --query "ServiceSummaryList[?ServiceName=='${ENVIRONMENT}-mcp-server'].ServiceArn" --output text)" \
         --region "$AWS_REGION" \
         --query 'Service.ServiceUrl' \
         --output text 2>/dev/null)
@@ -321,22 +300,22 @@ main() {
         --query 'Service.ServiceUrl' \
         --output text 2>/dev/null)
     
-    local host_url=$(aws apprunner describe-service \
-        --service-arn "$(aws apprunner list-services --region "$AWS_REGION" --query "ServiceSummaryList[?ServiceName=='${ENVIRONMENT}-host-agent'].ServiceArn" --output text)" \
+    local openai_url=$(aws apprunner describe-service \
+        --service-arn "$(aws apprunner list-services --region "$AWS_REGION" --query "ServiceSummaryList[?ServiceName=='${ENVIRONMENT}-openai-agent'].ServiceArn" --output text)" \
         --region "$AWS_REGION" \
         --query 'Service.ServiceUrl' \
         --output text 2>/dev/null)
     
-    # Test service health endpoints
-    if [ ! -z "$client_url" ]; then
-        if ! test_service_health "Client" "$client_url"; then
+    # Test MCP server REST health
+    if [ ! -z "$mcp_url" ]; then
+        if ! test_service_health "MCP Server" "$mcp_url"; then
             validation_failed=true
         fi
     fi
     
     # Test inter-service communication
-    if [ ! -z "$client_url" ]; then
-        if ! test_inter_service_communication "$client_url"; then
+    if [ ! -z "$mcp_url" ]; then
+        if ! test_inter_service_communication "$mcp_url"; then
             log_warning "Inter-service communication tests failed"
         fi
     fi
@@ -361,13 +340,13 @@ main() {
         log_success "Deployment validation PASSED"
         echo ""
         echo "Service URLs:"
-        echo "  Client (Public): https://$client_url"
+        echo "  MCP Server (Public): https://$mcp_url"
         echo "  Trending (Private): https://$trending_url"
         echo "  Analyzer (Private): https://$analyzer_url"
-        echo "  Host (Private): https://$host_url"
+        echo "  OpenAI (Private): https://$openai_url"
         echo ""
         echo "Test the deployment:"
-        echo "  curl https://$client_url/.well-known/agent.json"
+        echo "  curl https://$mcp_url/v1/agents"
         echo ""
     fi
 }

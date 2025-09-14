@@ -16,16 +16,16 @@ Parameters:
 
 Resources:
   # CloudWatch Log Groups for each service
-  ClientLogGroup:
+  MCPServerLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: !Sub '/aws/apprunner/${Environment}-client/application'
+      LogGroupName: !Sub '/aws/apprunner/${Environment}-mcp-server/application'
       RetentionInDays: 30
       Tags:
         - Key: Environment
           Value: !Ref Environment
         - Key: Service
-          Value: 'client'
+          Value: 'mcp-server'
 
   TrendingAgentLogGroup:
     Type: AWS::Logs::LogGroup
@@ -49,16 +49,16 @@ Resources:
         - Key: Service
           Value: 'analyzer-agent'
 
-  HostAgentLogGroup:
+  OpenAIAgentLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: !Sub '/aws/apprunner/${Environment}-host-agent/application'
+      LogGroupName: !Sub '/aws/apprunner/${Environment}-openai-agent/application'
       RetentionInDays: 30
       Tags:
         - Key: Environment
           Value: !Ref Environment
         - Key: Service
-          Value: 'host-agent'
+          Value: 'openai-agent'
 
   # SNS Topic for Alarms
   AlarmTopic:
@@ -73,12 +73,12 @@ Resources:
         - Key: Environment
           Value: !Ref Environment
 
-  # CloudWatch Alarms for Client Service
-  ClientHighErrorRateAlarm:
+  # CloudWatch Alarms for MCP Server
+  MCPServerHighErrorRateAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: !Sub '${Environment}-client-high-error-rate'
-      AlarmDescription: 'Client service error rate is too high'
+      AlarmName: !Sub '${Environment}-mcp-server-high-error-rate'
+      AlarmDescription: 'MCP server error rate is too high'
       MetricName: 5xxStatusResponses
       Namespace: AWS/AppRunner
       Statistic: Sum
@@ -90,14 +90,14 @@ Resources:
         - !Ref AlarmTopic
       Dimensions:
         - Name: ServiceName
-          Value: !Sub '${Environment}-client'
+          Value: !Sub '${Environment}-mcp-server'
       TreatMissingData: notBreaching
 
-  ClientHighLatencyAlarm:
+  MCPServerHighLatencyAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: !Sub '${Environment}-client-high-latency'
-      AlarmDescription: 'Client service latency is too high'
+      AlarmName: !Sub '${Environment}-mcp-server-high-latency'
+      AlarmDescription: 'MCP server latency is too high'
       MetricName: RequestLatency
       Namespace: AWS/AppRunner
       Statistic: Average
@@ -109,7 +109,7 @@ Resources:
         - !Ref AlarmTopic
       Dimensions:
         - Name: ServiceName
-          Value: !Sub '${Environment}-client'
+          Value: !Sub '${Environment}-mcp-server'
       TreatMissingData: notBreaching
 
   # CloudWatch Alarms for Trending Agent
@@ -190,12 +190,12 @@ Resources:
           Value: !Sub '${Environment}-analyzer-agent'
       TreatMissingData: notBreaching
 
-  # CloudWatch Alarms for Host Agent
-  HostHighErrorRateAlarm:
+  # CloudWatch Alarms for OpenAI Agent
+  OpenAIHighErrorRateAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: !Sub '${Environment}-host-high-error-rate'
-      AlarmDescription: 'Host agent error rate is too high'
+      AlarmName: !Sub '${Environment}-openai-high-error-rate'
+      AlarmDescription: 'OpenAI agent error rate is too high'
       MetricName: 5xxStatusResponses
       Namespace: AWS/AppRunner
       Statistic: Sum
@@ -207,14 +207,14 @@ Resources:
         - !Ref AlarmTopic
       Dimensions:
         - Name: ServiceName
-          Value: !Sub '${Environment}-host-agent'
+          Value: !Sub '${Environment}-openai-agent'
       TreatMissingData: notBreaching
 
-  HostHighLatencyAlarm:
+  OpenAIHighLatencyAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: !Sub '${Environment}-host-high-latency'
-      AlarmDescription: 'Host agent latency is too high'
+      AlarmName: !Sub '${Environment}-openai-high-latency'
+      AlarmDescription: 'OpenAI agent latency is too high'
       MetricName: RequestLatency
       Namespace: AWS/AppRunner
       Statistic: Average
@@ -226,7 +226,7 @@ Resources:
         - !Ref AlarmTopic
       Dimensions:
         - Name: ServiceName
-          Value: !Sub '${Environment}-host-agent'
+          Value: !Sub '${Environment}-openai-agent'
       TreatMissingData: notBreaching
 
   # Enhanced CloudWatch Dashboard
@@ -245,10 +245,10 @@ Resources:
               "height": 6,
               "properties": {
                 "metrics": [
-                  [ "AWS/AppRunner", "RequestCount", "ServiceName", "${Environment}-client" ],
+                  [ "AWS/AppRunner", "RequestCount", "ServiceName", "${Environment}-mcp-server" ],
                   [ ".", "RequestCount", "ServiceName", "${Environment}-trending-agent" ],
                   [ ".", "RequestCount", "ServiceName", "${Environment}-analyzer-agent" ],
-                  [ ".", "RequestCount", "ServiceName", "${Environment}-host-agent" ]
+                  [ ".", "RequestCount", "ServiceName", "${Environment}-openai-agent" ]
                 ],
                 "view": "timeSeries",
                 "stacked": false,
@@ -265,10 +265,10 @@ Resources:
               "height": 6,
               "properties": {
                 "metrics": [
-                  [ "AWS/AppRunner", "RequestLatency", "ServiceName", "${Environment}-client" ],
+                  [ "AWS/AppRunner", "RequestLatency", "ServiceName", "${Environment}-mcp-server" ],
                   [ ".", "RequestLatency", "ServiceName", "${Environment}-trending-agent" ],
                   [ ".", "RequestLatency", "ServiceName", "${Environment}-analyzer-agent" ],
-                  [ ".", "RequestLatency", "ServiceName", "${Environment}-host-agent" ]
+                  [ ".", "RequestLatency", "ServiceName", "${Environment}-openai-agent" ]
                 ],
                 "view": "timeSeries",
                 "stacked": false,
@@ -290,10 +290,10 @@ Resources:
               "height": 6,
               "properties": {
                 "metrics": [
-                  [ "AWS/AppRunner", "5xxStatusResponses", "ServiceName", "${Environment}-client" ],
+                  [ "AWS/AppRunner", "5xxStatusResponses", "ServiceName", "${Environment}-mcp-server" ],
                   [ ".", "5xxStatusResponses", "ServiceName", "${Environment}-trending-agent" ],
                   [ ".", "5xxStatusResponses", "ServiceName", "${Environment}-analyzer-agent" ],
-                  [ ".", "5xxStatusResponses", "ServiceName", "${Environment}-host-agent" ]
+                  [ ".", "5xxStatusResponses", "ServiceName", "${Environment}-openai-agent" ]
                 ],
                 "view": "timeSeries",
                 "stacked": false,
@@ -310,10 +310,10 @@ Resources:
               "height": 6,
               "properties": {
                 "metrics": [
-                  [ "AWS/AppRunner", "CPUUtilization", "ServiceName", "${Environment}-client" ],
+                  [ "AWS/AppRunner", "CPUUtilization", "ServiceName", "${Environment}-mcp-server" ],
                   [ ".", "CPUUtilization", "ServiceName", "${Environment}-trending-agent" ],
                   [ ".", "CPUUtilization", "ServiceName", "${Environment}-analyzer-agent" ],
-                  [ ".", "CPUUtilization", "ServiceName", "${Environment}-host-agent" ]
+                  [ ".", "CPUUtilization", "ServiceName", "${Environment}-openai-agent" ]
                 ],
                 "view": "timeSeries",
                 "stacked": false,
@@ -336,7 +336,7 @@ Resources:
               "width": 24,
               "height": 6,
               "properties": {
-                "query": "SOURCE '/aws/apprunner/${Environment}-client/application' | SOURCE '/aws/apprunner/${Environment}-trending-agent/application' | SOURCE '/aws/apprunner/${Environment}-analyzer-agent/application' | SOURCE '/aws/apprunner/${Environment}-host-agent/application' | fields @timestamp, @message | filter @message like /ERROR/ | sort @timestamp desc | limit 50",
+                "query": "SOURCE '/aws/apprunner/${Environment}-mcp-server/application' | SOURCE '/aws/apprunner/${Environment}-trending-agent/application' | SOURCE '/aws/apprunner/${Environment}-analyzer-agent/application' | SOURCE '/aws/apprunner/${Environment}-openai-agent/application' | fields @timestamp, @message | filter @message like /ERROR/ | sort @timestamp desc | limit 50",
                 "region": "${AWS::Region}",
                 "title": "Recent Errors - All Services",
                 "queryLanguage": "cwli"

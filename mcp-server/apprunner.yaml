@@ -1,0 +1,28 @@
+version: 1.0
+runtime: docker
+build:
+  commands:
+    build:
+      - echo "Building mcp-server..."
+      - docker build -t mcp-server .
+run:
+  runtime-version: latest
+  command: python mcp_server.py --host 0.0.0.0 --port 8080 --mode rest
+  network:
+    port: 8080
+    env: PORT
+  vpc:
+    vpc-connector-arn: "arn:aws:apprunner:${AWS_REGION}:738983679064:vpcconnector/${ENVIRONMENT}-a2a-agents-vpc-connector/*"
+    egress-type: VPC_ONLY
+  env:
+    - name: PORT
+      value: "8080"
+    - name: AGENT_URLS
+      value: "${AGENT_URLS}"
+    - name: OPENAI_AGENT_URL
+      value: "${OPENAI_AGENT_URL}"
+    - name: TRENDING_AGENT_URL
+      value: "${TRENDING_AGENT_URL}"
+    - name: ANALYZER_AGENT_URL
+      value: "${ANALYZER_AGENT_URL}"
+

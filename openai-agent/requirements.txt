@@ -1,5 +1,7 @@
 pydantic-ai
-a2a
+a2a-sdk>=0.3.0
 python-dotenv
 uvicorn
 httpx
+openai>=1.54.3
+

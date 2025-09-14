@@ -178,6 +178,25 @@ Resources:
         - Key: Environment
           Value: !Ref Environment
 
+  # Interface VPC Endpoint for App Runner (required for private App Runner ingress)
+  AppRunnerInterfaceEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref VPC
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.apprunner.requests'
+      VpcEndpointType: Interface
+      SubnetIds:
+        - !Ref PrivateSubnet1
+        - !Ref PrivateSubnet2
+      SecurityGroupIds:
+        - !Ref AppRunnerSecurityGroup
+      PrivateDnsEnabled: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${Environment}-a2a-agents-apprunner-vpce'
+        - Key: Environment
+          Value: !Ref Environment
+
 Outputs:
   VPCId:
     Description: 'VPC ID'
@@ -190,6 +209,12 @@ Outputs:
     Value: !GetAtt VPCConnector.VpcConnectorArn
     Export:
       Name: !Sub '${Environment}-a2a-agents-vpc-connector-arn'
+
+  AppRunnerVpcEndpointId:
+    Description: 'Interface VPC Endpoint ID for App Runner'
+    Value: !Ref AppRunnerInterfaceEndpoint
+    Export:
+      Name: !Sub '${Environment}-a2a-agents-apprunner-vpce-id'
 
   PrivateSubnet1Id:
     Description: 'Private Subnet 1 ID'

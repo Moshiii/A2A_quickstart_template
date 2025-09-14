@@ -4,7 +4,7 @@ A multi-agent system demonstrating the A2A (Agent-to-Agent) protocol with specia
 
 ## Architecture
 
-This project consists of 4 separate agent applications:
+This project consists of 4 separate applications:
 
 ### 1. Trending Topics Agent (`trending-agent/`)
 - **Port**: 10020
@@ -16,14 +16,15 @@ This project consists of 4 separate agent applications:
 - **Purpose**: Performs deep analysis of trends with quantitative data
 - **Skills**: Analyze trends with metrics, statistics, and insights
 
-### 3. Host Agent (`host-agent/`)
-- **Port**: 10022
-- **Purpose**: Orchestrates other agents for comprehensive analysis
-- **Skills**: Manages workflow and coordinates multiple agents
+### 3. OpenAI Agent (`openai-agent/`)
+- **Port**: 9999
+- **Purpose**: General-purpose GPT-backed responses
+- **Skills**: Answer queries, support other agents
 
-### 4. Client (`client/`)
-- **Purpose**: Test client that demonstrates A2A protocol usage
-- **Features**: Tests all agents with color-coded output
+### 4. MCP Server (`mcp-server/`)
+- **Port**: 8080
+- **Purpose**: Public REST API for agent discovery and invocation
+- **Features**: `/v1/health`, `/v1/agents`, `/v1/invoke`
 
 ## Quick Start
 
@@ -36,8 +37,8 @@ cp env.example .env
 # Start all agents with Docker Compose
 docker-compose up -d
 
-# Run client tests
-docker-compose --profile test run --rm client
+# Run MCP server locally (example)
+cd mcp-server && python mcp_server.py --host 0.0.0.0 --port 8080
 ```
 
 ### Option 2: Run All Agents (Original Method)
@@ -61,18 +62,18 @@ docker-compose --profile test run --rm client
    python analyzer_agent.py
    ```
 
-3. **Start Host Agent**:
+3. **Start OpenAI Agent**:
    ```bash
-   cd host-agent
+   cd openai-agent
    pip install -r requirements.txt
-   python host_agent.py
+   python openai_agent.py
    ```
 
-4. **Run Client Tests**:
+4. **Run MCP Server**:
    ```bash
-   cd client
+   cd mcp-server
    pip install -r requirements.txt
-   python client.py
+   python mcp_server.py --host 0.0.0.0 --port 8080
    ```
 
 ### Option 4: Test Docker Builds
@@ -95,14 +96,13 @@ A2A_quickstart_template/
 │   ├── common.py
 │   ├── requirements.txt
 │   └── README.md
-├── host-agent/             # Agent orchestration
-│   ├── host_agent.py
+├── openai-agent/           # OpenAI-backed general agent
+│   ├── openai_agent.py
 │   ├── common.py
 │   ├── requirements.txt
 │   └── README.md
-├── client/                 # Test client
-│   ├── client.py
-│   ├── common.py
+├── mcp-server/             # Public REST MCP server
+│   ├── mcp_server.py
 │   ├── requirements.txt
 │   └── README.md
 ├── run.sh                  # Orchestration script
@@ -161,8 +161,7 @@ Each agent can be deployed independently to AWS App Runner:
    - Set up proper IAM roles and permissions
 
 3. **Update agent URLs**:
-   - After deploying, update the `TRENDING_AGENT_URL` and `ANALYZER_AGENT_URL` in the host agent's environment variables
-   - Update the client's environment variables for testing
+   - After deploying, update the MCP server environment with `AGENT_URLS` or the individual vars `TRENDING_AGENT_URL`, `ANALYZER_AGENT_URL`, `OPENAI_AGENT_URL`.
 
 ### Environment Variables
 
@@ -170,9 +169,8 @@ Each agent requires:
 - `OPENAI_API_KEY`: Your OpenAI API key
 - `PORT`: Port number (automatically set by App Runner)
 
-Host agent additionally needs:
-- `TRENDING_AGENT_URL`: URL of the deployed trending agent
-- `ANALYZER_AGENT_URL`: URL of the deployed analyzer agent
+MCP server uses:
+- `AGENT_URLS` or individual: `TRENDING_AGENT_URL`, `ANALYZER_AGENT_URL`, `OPENAI_AGENT_URL`
 
 ## Development
 
@@ -189,3 +187,23 @@ This modular structure allows for:
 - Individual testing and debugging
 - Easy scaling and maintenance
 - Containerized deployment to cloud platforms
+
+## Troubleshooting
+
+### Docker build fails pulling Python base image (Docker Hub timeout)
+- **Symptom**:
+```text
+failed to fetch anonymous token: Get "https://auth.docker.io/token?scope=repository%3Alibrary%2Fpython%3Apull&service=registry.docker.io": i/o timeout
+```
+- **Cause**: Network or rate-limit issues reaching Docker Hub during base image pull.
+- **Fix**: Use the AWS ECR Public mirror of official Docker Hub images.
+
+All Dockerfiles are updated to:
+```dockerfile
+FROM public.ecr.aws/docker/library/python:3.11-slim-bullseye
+```
+
+Rebuild with:
+```bash
+DOCKER_BUILDKIT=1 COMPOSE_DOCKER_CLI_BUILD=1 docker compose build --no-cache
+```

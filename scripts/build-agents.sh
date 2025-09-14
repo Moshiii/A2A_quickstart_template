@@ -14,8 +14,9 @@ SOURCE_LOCATION=${SOURCE_LOCATION:-"."}
 SERVICE_ROLE_ARN=${CODEBUILD_SERVICE_ROLE:-"arn:aws:iam::${ACCOUNT_ID}:role/service-role/codebuild-service-role"}
 
 # Agent configurations
-AGENT_NAMES=("analyzer-agent" "client" "host-agent" "trending-agent")
-AGENT_PORTS=("10021" "8080" "10022" "10020")
+# Order matters; ports must align with names by index
+AGENT_NAMES=("mcp-server" "openai-agent" "trending-agent" "analyzer-agent")
+AGENT_PORTS=("8080" "9999" "10020" "10021")
 
 # Function to get agent port
 get_agent_port() {
@@ -212,7 +213,7 @@ show_usage() {
     echo "Options:"
     echo "  --create-projects    Create CodeBuild projects for all agents"
     echo "  --build-all         Build all agents"
-    echo "  --agent <name>      Build specific agent (analyzer-agent, client, host-agent, trending-agent)"
+    echo "  --agent <name>      Build specific service (mcp-server, openai-agent, trending-agent, analyzer-agent)"
     echo "  --wait              Wait for builds to complete"
     echo "  --help              Show this help message"
     echo ""

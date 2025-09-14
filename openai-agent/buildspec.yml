@@ -2,9 +2,9 @@ version: 0.2
 
 env:
   variables:
-    IMAGE_NAME: client
+    IMAGE_NAME: openai-agent
     IMAGE_TAG: latest
-    PORT: 8080
+    PORT: 9999
 
 phases:
   pre_build:
@@ -17,7 +17,7 @@ phases:
       
   build:
     commands:
-      - echo Building Docker image for client...
+      - echo Building Docker image for openai-agent...
       - docker build -t $IMAGE_NAME:$IMAGE_TAG .
       - docker tag $IMAGE_NAME:$IMAGE_TAG $IMAGE_URI
       
@@ -32,3 +32,4 @@ phases:
 artifacts:
   files:
     - imagedefinitions.json
+

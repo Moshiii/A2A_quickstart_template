@@ -40,7 +40,7 @@ usage() {
     echo "Usage: $0 [OPTIONS]"
     echo ""
     echo "Options:"
-    echo "  -s, --service SERVICE    Update specific service (client|trending-agent|analyzer-agent|host-agent|all)"
+    echo "  -s, --service SERVICE    Update specific service (mcp-server|openai-agent|trending-agent|analyzer-agent|all)"
     echo "  -i, --image-only         Only update Docker images"
     echo "  -c, --config-only        Only update service configuration"
     echo "  -e, --environment ENV    Environment (dev|staging|prod) [default: prod]"
@@ -48,7 +48,7 @@ usage() {
     echo "  -h, --help              Show this help message"
     echo ""
     echo "Examples:"
-    echo "  $0 --service client                    # Update only client service"
+    echo "  $0 --service mcp-server                # Update only MCP server"
     echo "  $0 --service all --image-only          # Update all services with new images"
     echo "  $0 --service trending-agent --config-only  # Update trending agent configuration"
     exit 0
@@ -243,9 +243,9 @@ update_services() {
     
     case "$SERVICE" in
         all)
-            services_to_update=("client" "trending-agent" "analyzer-agent" "host-agent")
+            services_to_update=("mcp-server" "openai-agent" "trending-agent" "analyzer-agent")
             ;;
-        client|trending-agent|analyzer-agent|host-agent)
+        mcp-server|openai-agent|trending-agent|analyzer-agent)
             services_to_update=("$SERVICE")
             ;;
         *)

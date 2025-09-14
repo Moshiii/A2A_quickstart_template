@@ -1,5 +1,5 @@
 # Use Python 3.11 slim image with security updates
-FROM python:3.11-slim-bullseye
+FROM public.ecr.aws/docker/library/python:3.11-slim-bullseye
 
 # Set working directory
 WORKDIR /app
@@ -38,7 +38,7 @@ EXPOSE 10021
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:10021/.well-known/agent.json || exit 1
+    CMD curl -f http://localhost:10021/.well-known/agent-card.json || exit 1
 
 # Run the application
 CMD ["python", "analyzer_agent.py"]
