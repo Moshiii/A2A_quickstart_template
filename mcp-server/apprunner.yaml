@@ -25,4 +25,6 @@ run:
       value: "${TRENDING_AGENT_URL}"
     - name: ANALYZER_AGENT_URL
       value: "${ANALYZER_AGENT_URL}"
+    - name: API_GATEWAY_API_KEY
+      value: "${API_GATEWAY_API_KEY}"
 

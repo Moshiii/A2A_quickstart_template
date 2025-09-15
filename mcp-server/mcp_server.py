@@ -10,8 +10,9 @@ from typing import Dict, List, Optional, Any
 
 import httpx
 import jsonschema
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field, ValidationError
 import uvicorn
 
@@ -57,6 +58,10 @@ def _parse_agent_urls_from_env() -> List[str]:
 AGENT_URLS: List[str] = _parse_agent_urls_from_env()
 AGENT_CARD_WELL_KNOWN_PATH = "/.well-known/agent-card.json"
 REQUEST_TIMEOUT = float(os.getenv("REQUEST_TIMEOUT", "30.0"))
+
+# API Gateway authentication
+API_GATEWAY_API_KEY = os.getenv("API_GATEWAY_API_KEY", "")
+security = HTTPBearer(auto_error=False)
 
 
 app = FastAPI(
@@ -109,6 +114,29 @@ class InvokeResponse(BaseModel):
 
 def generate_trace_id() -> str:
     return str(uuid4())
+
+
+async def verify_api_gateway_auth(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)) -> bool:
+    """Verify API Gateway authentication. If no API key is configured, allow all requests."""
+    if not API_GATEWAY_API_KEY:
+        # No API key configured, allow all requests (backward compatibility)
+        return True
+    
+    if not credentials:
+        raise HTTPException(
+            status_code=401,
+            detail="Missing authorization header",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    
+    if credentials.credentials != API_GATEWAY_API_KEY:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid API key",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    
+    return True
 
 
 def validate_json_schema(data: Dict[str, Any], schema: Dict[str, Any]) -> bool:
@@ -236,7 +264,7 @@ async def health_check():
 
 
 @app.get("/v1/ready", response_model=HealthResponse)
-async def readiness_check():
+async def readiness_check(_: bool = Depends(verify_api_gateway_auth)):
     try:
         cards = await get_agents()
         if not cards:
@@ -247,7 +275,7 @@ async def readiness_check():
 
 
 @app.get("/v1/agents", response_model=List[AgentMetadata])
-async def list_agents(request: Request):
+async def list_agents(request: Request, _: bool = Depends(verify_api_gateway_auth)):
     try:
         _ = getattr(request.state, "trace_id", generate_trace_id())
         agent_cards = await get_agents()
@@ -263,7 +291,7 @@ async def list_agents(request: Request):
 
 
 @app.get("/v1/agents/{name}", response_model=AgentMetadata)
-async def get_agent(name: str, request: Request):
+async def get_agent(name: str, request: Request, _: bool = Depends(verify_api_gateway_auth)):
     try:
         _ = getattr(request.state, "trace_id", generate_trace_id())
         agent_cards = await get_agents()
@@ -281,7 +309,7 @@ async def get_agent(name: str, request: Request):
 
 
 @app.post("/v1/invoke", response_model=InvokeResponse)
-async def invoke_agent(request_data: InvokeRequest, request: Request):
+async def invoke_agent(request_data: InvokeRequest, request: Request, _: bool = Depends(verify_api_gateway_auth)):
     trace_id = getattr(request.state, "trace_id", generate_trace_id())
     try:
         agent_cards = await get_agents()

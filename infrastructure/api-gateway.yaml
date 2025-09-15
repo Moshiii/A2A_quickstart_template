@@ -1,0 +1,203 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'API Gateway for A2A MCP Server with simple authentication'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: 'prod'
+    AllowedValues: ['dev', 'staging', 'prod']
+    Description: 'Environment name'
+  
+  McpServerUrl:
+    Type: String
+    Description: 'MCP Server App Runner service URL (without https://)'
+  
+  ApiGatewayApiKey:
+    Type: String
+    NoEcho: true
+    Description: 'API key for authenticating API Gateway requests to MCP server'
+    MinLength: 32
+
+Resources:
+  # API Gateway REST API
+  McpApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: !Sub '${Environment}-mcp-api'
+      Description: !Sub 'API Gateway for ${Environment} MCP Server'
+      EndpointConfiguration:
+        Types:
+          - EDGE
+      Policy:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: '*'
+            Action: 'execute-api:Invoke'
+            Resource: '*'
+
+  # API Gateway Deployment
+  McpApiDeployment:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn:
+      - McpApiHealthMethod
+      - McpApiReadyMethod
+      - McpApiAgentsMethod
+      - McpApiAgentByNameMethod
+      - McpApiInvokeMethod
+    Properties:
+      RestApiId: !Ref McpApi
+      Description: !Sub '${Environment} MCP API deployment'
+
+  # API Gateway Stage
+  McpApiStage:
+    Type: AWS::ApiGateway::Stage
+    Properties:
+      RestApiId: !Ref McpApi
+      DeploymentId: !Ref McpApiDeployment
+      StageName: v1
+      Description: !Sub '${Environment} MCP API v1 stage'
+      MethodSettings:
+        - ResourcePath: '/*'
+          HttpMethod: '*'
+          LoggingLevel: INFO
+          DataTraceEnabled: true
+          MetricsEnabled: true
+
+  # Health endpoint - GET /health
+  McpApiHealthResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref McpApi
+      ParentId: !GetAtt McpApi.RootResourceId
+      PathPart: health
+
+  McpApiHealthMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref McpApi
+      ResourceId: !Ref McpApiHealthResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub 'https://${McpServerUrl}/v1/health'
+        PassthroughBehavior: WHEN_NO_MATCH
+        IntegrationResponses:
+          - StatusCode: 200
+
+  # Ready endpoint - GET /ready (requires auth)
+  McpApiReadyResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref McpApi
+      ParentId: !GetAtt McpApi.RootResourceId
+      PathPart: ready
+
+  McpApiReadyMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref McpApi
+      ResourceId: !Ref McpApiReadyResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub 'https://${McpServerUrl}/v1/ready'
+        PassthroughBehavior: WHEN_NO_MATCH
+        RequestParameters:
+          integration.request.header.Authorization: !Sub "'Bearer ${ApiGatewayApiKey}'"
+
+  # Agents endpoint - GET /agents (requires auth)
+  McpApiAgentsResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref McpApi
+      ParentId: !GetAtt McpApi.RootResourceId
+      PathPart: agents
+
+  McpApiAgentsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref McpApi
+      ResourceId: !Ref McpApiAgentsResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub 'https://${McpServerUrl}/v1/agents'
+        PassthroughBehavior: WHEN_NO_MATCH
+        RequestParameters:
+          integration.request.header.Authorization: !Sub "'Bearer ${ApiGatewayApiKey}'"
+
+  # Agents by name endpoint - GET /agents/{name} (requires auth)
+  McpApiAgentByNameResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref McpApi
+      ParentId: !Ref McpApiAgentsResource
+      PathPart: '{name}'
+
+  McpApiAgentByNameMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref McpApi
+      ResourceId: !Ref McpApiAgentByNameResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      RequestParameters:
+        method.request.path.name: true
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub 'https://${McpServerUrl}/v1/agents/{name}'
+        PassthroughBehavior: WHEN_NO_MATCH
+        RequestParameters:
+          integration.request.path.name: method.request.path.name
+          integration.request.header.Authorization: !Sub "'Bearer ${ApiGatewayApiKey}'"
+
+  # Invoke endpoint - POST /invoke (requires auth)
+  McpApiInvokeResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref McpApi
+      ParentId: !GetAtt McpApi.RootResourceId
+      PathPart: invoke
+
+  McpApiInvokeMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref McpApi
+      ResourceId: !Ref McpApiInvokeResource
+      HttpMethod: POST
+      AuthorizationType: NONE
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'https://${McpServerUrl}/v1/invoke'
+        PassthroughBehavior: WHEN_NO_MATCH
+        RequestParameters:
+          integration.request.header.Authorization: !Sub "'Bearer ${ApiGatewayApiKey}'"
+
+  # CloudWatch Logs for API Gateway
+  McpApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/apigateway/${Environment}-mcp-api'
+      RetentionInDays: 7
+
+Outputs:
+  ApiGatewayUrl:
+    Description: 'API Gateway URL for MCP Server'
+    Value: !Sub 'https://${McpApi}.execute-api.${AWS::Region}.amazonaws.com/v1'
+    Export:
+      Name: !Sub '${Environment}-mcp-api-url'
+
+  ApiGatewayId:
+    Description: 'API Gateway ID'
+    Value: !Ref McpApi
+    Export:
+      Name: !Sub '${Environment}-mcp-api-id'

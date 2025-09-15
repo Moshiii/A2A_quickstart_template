@@ -163,6 +163,45 @@ deploy_monitoring() {
     log_success "Monitoring infrastructure deployed"
 }
 
+# Generate secure API key
+generate_api_key() {
+    # Generate a 32-character random API key
+    openssl rand -hex 16
+}
+
+# Deploy API Gateway
+deploy_api_gateway() {
+    local mcp_server_url=$1
+    local api_key=$2
+    
+    log_info "Deploying API Gateway..."
+    
+    local stack_name="${ENVIRONMENT}-a2a-agents-api-gateway"
+    
+    aws cloudformation deploy \
+        --template-file infrastructure/api-gateway.yaml \
+        --stack-name "$stack_name" \
+        --parameter-overrides \
+            Environment="$ENVIRONMENT" \
+            McpServerUrl="$mcp_server_url" \
+            ApiGatewayApiKey="$api_key" \
+        --capabilities CAPABILITY_IAM \
+        --region "$AWS_REGION" \
+        --no-fail-on-empty-changeset
+    
+    log_success "API Gateway deployed"
+}
+
+# Get API Gateway URL
+get_api_gateway_url() {
+    local stack_name="${ENVIRONMENT}-a2a-agents-api-gateway"
+    aws cloudformation describe-stacks \
+        --stack-name "$stack_name" \
+        --region "$AWS_REGION" \
+        --query 'Stacks[0].Outputs[?OutputKey==`ApiGatewayUrl`].OutputValue' \
+        --output text
+}
+
 # Get VPC connector ARN
 get_vpc_connector_arn() {
     local stack_name="${ENVIRONMENT}-a2a-agents-vpc"
@@ -360,6 +399,12 @@ update_agent_base_url() {
     local vpc_connector_arn=$4
     local agent_base_url=$5
 
+    # Check if service is already in operation (skip update to avoid conflicts)
+    if is_service_in_operation "$service_name"; then
+        log_warning "Service $service_name is in OPERATION_IN_PROGRESS state. Skipping AGENT_BASE_URL update."
+        return 0
+    fi
+
     local existing_arn=$(aws apprunner list-services --region "$AWS_REGION" --query "ServiceSummaryList[?ServiceName=='$service_name'].ServiceArn" --output text)
     if [ -z "$existing_arn" ] || [ "$existing_arn" = "None" ]; then
         log_error "Service $service_name not found for AGENT_BASE_URL update"
@@ -401,6 +446,26 @@ update_agent_base_url() {
         --region "$AWS_REGION" > "/tmp/${service_name}-update.json"
 }
 
+# Check if service is in operation
+is_service_in_operation() {
+    local service_name=$1
+    local service_arn=$(aws apprunner list-services --region "$AWS_REGION" --query "ServiceSummaryList[?ServiceName=='$service_name'].ServiceArn" --output text)
+    if [ -z "$service_arn" ] || [ "$service_arn" = "None" ]; then
+        return 1  # Service doesn't exist
+    fi
+    
+    local status=$(aws apprunner describe-service \
+        --service-arn "$service_arn" \
+        --region "$AWS_REGION" \
+        --query 'Service.Status' \
+        --output text)
+    
+    if [ "$status" = "OPERATION_IN_PROGRESS" ]; then
+        return 0  # Service is in operation
+    fi
+    return 1  # Service is not in operation
+}
+
 # Deploy App Runner service
 deploy_app_runner_service() {
     local service_name=$1
@@ -410,6 +475,13 @@ deploy_app_runner_service() {
     local vpc_connector_arn=$5
     
     log_info "Deploying App Runner service: $service_name"
+    
+    # Check if service is already in operation (skip update to avoid conflicts)
+    if is_service_in_operation "$service_name"; then
+        log_warning "Service $service_name is in OPERATION_IN_PROGRESS state. Skipping update to avoid conflicts."
+        log_info "Auto-deployment will handle the image update automatically."
+        return 0
+    fi
     
     # Get OPENAI_API_KEY from Secrets Manager if not in environment
     local openai_key_arn=""
@@ -438,6 +510,9 @@ deploy_app_runner_service() {
     local runtime_env="\"PORT\": \"${port}\", \"OPENAI_API_KEY\": \"${OPENAI_API_KEY:-from-secrets}\", \"ENVIRONMENT\": \"${ENVIRONMENT}\", \"AWS_REGION\": \"${AWS_REGION}\""
     if [ "$agent_name" = "mcp-server" ] && [ -n "$MCP_AGENT_URLS" ]; then
         runtime_env+=", \"AGENT_URLS\": \"${MCP_AGENT_URLS}\""
+    fi
+    if [ "$agent_name" = "mcp-server" ] && [ -n "$API_GATEWAY_API_KEY" ]; then
+        runtime_env+=", \"API_GATEWAY_API_KEY\": \"${API_GATEWAY_API_KEY}\""
     fi
 
     # Build runtime secrets fragment if OPENAI key is sourced from Secrets Manager
@@ -650,23 +725,45 @@ main() {
     update_agent_base_url "${ENVIRONMENT}-trending-agent" "trending-agent" "10020" "$vpc_connector_arn" "$trending_url"
     update_agent_base_url "${ENVIRONMENT}-analyzer-agent" "analyzer-agent" "10021" "$vpc_connector_arn" "$analyzer_url"
 
-    # Deploy public MCP server (REST API) with private agent URLs
+    # Deploy public MCP server (REST API) with private agent URLs (no auth initially)
     deploy_app_runner_service "${ENVIRONMENT}-mcp-server" "mcp-server" "8080" "true" "$vpc_connector_arn"
     
-    # Wait for client service
+    # Wait for MCP server to be ready
     wait_for_service "${ENVIRONMENT}-mcp-server"
     
     local mcp_url=$(get_service_url "${ENVIRONMENT}-mcp-server")
+    log_info "MCP Server deployed at: https://$mcp_url"
+    
+    # Generate API key for API Gateway authentication
+    local api_key=$(generate_api_key)
+    log_info "Generated API Gateway API key"
+    
+    # Deploy API Gateway pointing to MCP server
+    deploy_api_gateway "$mcp_url" "$api_key"
+    
+    local api_gateway_url=$(get_api_gateway_url)
+    log_info "API Gateway deployed at: $api_gateway_url"
+    
+    # Now update MCP server with API key to enable authentication
+    log_info "Updating MCP server with API key authentication..."
+    export API_GATEWAY_API_KEY="$api_key"
+    deploy_app_runner_service "${ENVIRONMENT}-mcp-server" "mcp-server" "8080" "true" "$vpc_connector_arn"
+    
+    # Wait for MCP server update to complete
+    wait_for_service "${ENVIRONMENT}-mcp-server"
     
     log_success "Deployment completed successfully!"
     log_info ""
     log_info "========================================"
     log_info "Service URLs:"
     log_info "========================================"
-    log_info "  MCP Server (Public): https://$mcp_url"
+    log_info "  API Gateway (Public): $api_gateway_url"
+    log_info "  MCP Server (Direct): https://$mcp_url"
     log_info "  Trending Agent (Private): $trending_url"
     log_info "  Analyzer Agent (Private): $analyzer_url"
     log_info "  OpenAI Agent (Private): $openai_url"
+    log_info "========================================"
+    log_info "API Gateway API Key: $api_key"
     log_info "========================================"
     
     # Save URLs to file
@@ -677,7 +774,8 @@ main() {
 # Region: $AWS_REGION
 # Deployed: $(date)
 
-# Public Endpoint
+# Public Endpoints
+API_GATEWAY_URL=$api_gateway_url
 MCP_SERVER_URL=https://$mcp_url
 
 # Private Endpoints (VPC-only)
@@ -685,8 +783,15 @@ TRENDING_AGENT_URL=$trending_url
 ANALYZER_AGENT_URL=$analyzer_url
 OPENAI_AGENT_URL=$openai_url
 
+# Authentication
+API_GATEWAY_API_KEY=$api_key
+
 # Test the deployment
-# curl https://$mcp_url/v1/health
+# Health check (no auth required)
+# curl $api_gateway_url/health
+
+# Test with authentication
+# curl -H "Authorization: Bearer $api_key" $api_gateway_url/agents
 EOF
     
     log_success "URLs saved to deployment-urls.txt"

@@ -3,6 +3,7 @@ import asyncio
 import os
 import uvicorn
 from typing import Any
+import socket
 
 from a2a.server.apps import A2AStarletteApplication
 from a2a.server.request_handlers import DefaultRequestHandler
@@ -75,79 +76,80 @@ def log_error(message: str):
     caller_info = f"{Colors.LIGHT_GRAY}{caller.filename.split('/')[-1]}:{caller.lineno}{Colors.ENDC}"
     print(f"{Colors.LIGHT_RED}[ERROR]{Colors.ENDC} {caller_info} | {Colors.LIGHT_RED}{message}{Colors.ENDC}")
 
+def log_agent_start(agent_name: str, port: int = None):
+    """Log when an agent starts."""
+    import traceback
+    caller = traceback.extract_stack()[-2]
+    caller_info = f"{Colors.OKCYAN}{caller.filename.split('/')[-1]}:{caller.lineno}{Colors.ENDC}"
+    port_info = f" on port {port}" if port else ""
+    print(f"{Colors.OKGREEN}[AGENT START]{Colors.ENDC} {caller_info} | {Colors.BOLD}{agent_name}{Colors.ENDC}{port_info}")
+
+def log_agent_activity(agent_name: str, activity: str):
+    """Log agent activity/status updates."""
+    import traceback
+    caller = traceback.extract_stack()[-2]
+    caller_info = f"{Colors.OKCYAN}{caller.filename.split('/')[-1]}:{caller.lineno}{Colors.ENDC}"
+    print(f"{Colors.PURPLE}[AGENT]{Colors.ENDC} {caller_info} | {Colors.BOLD}{agent_name}{Colors.ENDC}: {Colors.OKBLUE}{activity}{Colors.ENDC}")
+
+def log_agent_request(agent_name: str, query: str, context_id: str = None):
+    """Log when an agent receives a request."""
+    import traceback
+    caller = traceback.extract_stack()[-2]
+    caller_info = f"{Colors.OKCYAN}{caller.filename.split('/')[-1]}:{caller.lineno}{Colors.ENDC}"
+    context_info = f" [ctx:{context_id}]" if context_id else ""
+    query_preview = query[:50] + "..." if len(query) > 50 else query
+    print(f"{Colors.LIGHT_BLUE}[AGENT REQ]{Colors.ENDC} {caller_info} | {Colors.BOLD}{agent_name}{Colors.ENDC}{context_info}: {Colors.LIGHT_GRAY}{query_preview}{Colors.ENDC}")
+
+def log_agent_response(agent_name: str, status: str, context_id: str = None):
+    """Log agent response status."""
+    import traceback
+    caller = traceback.extract_stack()[-2]
+    caller_info = f"{Colors.OKCYAN}{caller.filename.split('/')[-1]}:{caller.lineno}{Colors.ENDC}"
+    context_info = f" [ctx:{context_id}]" if context_id else ""
+    print(f"{Colors.LIGHT_GREEN}[AGENT RESP]{Colors.ENDC} {caller_info} | {Colors.BOLD}{agent_name}{Colors.ENDC}{context_info}: {Colors.WARNING}{status}{Colors.ENDC}")
+
+def log_system_event(event: str, details: str = ""):
+    """Log system-level events."""
+    import traceback
+    caller = traceback.extract_stack()[-2]
+    caller_info = f"{Colors.OKCYAN}{caller.filename.split('/')[-1]}:{caller.lineno}{Colors.ENDC}"
+    details_info = f" | {details}" if details else ""
+    print(f"{Colors.HEADER}[SYSTEM]{Colors.ENDC} {caller_info} | {Colors.BOLD}{event}{Colors.ENDC}{details_info}")
+
 
 # Define tools for the agents
 def google_search(query: str) -> str:
-    """Search the web for current information using Google Custom Search API."""
-    import httpx
-    import os
-    import json
-    
-    # Get API credentials from environment
-    api_key = os.getenv("GOOGLE_SEARCH_API_KEY")
-    search_engine_id = os.getenv("GOOGLE_SEARCH_ENGINE_ID")
-    
-    # Fallback to mock if API not configured
-    if not api_key or not search_engine_id:
-        return f"Search API not configured. Query: {query}\n\nMock results:\n- Trending topic: {query}\n- Engagement: High\n- Source: Social Media\n- Time: Last 24 hours"
-    
-    try:
-        # Google Custom Search API endpoint
-        url = "https://www.googleapis.com/customsearch/v1"
-        params = {
-            "key": api_key,
-            "cx": search_engine_id,
-            "q": query,
-            "num": 5,  # Number of results
-            "dateRestrict": "d1"  # Last 24 hours
-        }
-        
-        # Make API request
-        with httpx.Client(timeout=10.0) as client:
-            response = client.get(url, params=params)
-            response.raise_for_status()
-            data = response.json()
-        
-        # Parse results
-        if "items" in data and data["items"]:
-            results = []
-            for item in data["items"][:3]:  # Top 3 results
-                title = item.get("title", "No title")
-                snippet = item.get("snippet", "No description")
-                link = item.get("link", "")
-                results.append(f"• {title}\n  {snippet}\n  Source: {link}")
-            
-            return f"Search results for '{query}':\n\n" + "\n\n".join(results)
-        else:
-            return f"No recent results found for '{query}'. This might be a very new trend or the search API needs adjustment."
-            
-    except httpx.HTTPError as e:
-        return f"Search API error: {str(e)}\n\nFallback mock results for '{query}':\n- Trending topic: {query}\n- Engagement: High\n- Source: Social Media"
-    except Exception as e:
-        return f"Search error: {str(e)}\n\nFallback mock results for '{query}':\n- Trending topic: {query}\n- Engagement: High\n- Source: Social Media"
+    """Search the web for current information."""
+    # This is a simplified search implementation
+    # In a real scenario, you would integrate with a search API
+    return f"Search results for: {query} - This is a mock search result. In production, integrate with a real search API."
 
 def create_agent_a2a_server(agent_executor, agent_card: AgentCard) -> A2AStarletteApplication:
-    log_a2a_function_call("DefaultRequestHandler()", f"agent: {agent_card.name}, executor_type: {type(agent_executor).__name__}")
     request_handler = DefaultRequestHandler(agent_executor=agent_executor, task_store=InMemoryTaskStore())
     
-    log_a2a_function_call("A2AStarletteApplication()", f"agent: {agent_card.name}, url: {agent_card.url}, handler_type: {type(request_handler).__name__}")
     app = A2AStarletteApplication(agent_card=agent_card, http_handler=request_handler)
     return app
 
 
 async def run_server(create_agent_function, port: int, name: str):
     try:
-        log_a2a_function_call("create_agent_function()", f"name: {name}, port: {port}")
         app = create_agent_function()
-        log_a2a_function_call("app.build()", f"server: {name}, app_type: {type(app).__name__}")
         
         config = uvicorn.Config(app.build(), host="0.0.0.0", port=port, log_level="error", loop="asyncio")
-        log_a2a_function_call("uvicorn.Config()", f"host: 127.0.0.1, port: {port}, log_level: error, loop: asyncio")
         
         server = uvicorn.Server(config)
-        log_a2a_function_call("uvicorn.Server()", f"config: {type(config).__name__}")
         
-        log_a2a_api_call("server.serve()", f"server: {name}, port: {port}, host: 127.0.0.1")
+        log_a2a_api_call("server.serve()", f"server: {name}, port: {port}, host: 0.0.0.0")
         await server.serve()
     except Exception as e:
         log_error(f"run_server() error: {e} - name: {name}, port: {port}")
+
+
+def is_port_in_use(port: int, host: str = "127.0.0.1") -> bool:
+    """Return True if a TCP port is already bound on the given host."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.settimeout(0.2)
+            return sock.connect_ex((host, port)) == 0
+    except Exception:
+        return False

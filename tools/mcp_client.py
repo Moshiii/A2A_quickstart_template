@@ -26,7 +26,7 @@ from typing import List, Dict, Any
 import dotenv
 dotenv.load_dotenv()
 
-SERVER_URL = os.getenv("MCP_SERVER_URL", "http://127.0.0.1:8080")  # REST API base URL
+SERVER_URL = "https://ufuhrdw3cg.execute-api.us-east-1.amazonaws.com"  # REST API base URL
 
 class MCPRestClient:
     """REST API client for ISEK MCP server."""
