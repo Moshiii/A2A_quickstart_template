@@ -26,7 +26,50 @@ from typing import List, Dict, Any
 import dotenv
 dotenv.load_dotenv()
 
-SERVER_URL = "https://ufuhrdw3cg.execute-api.us-east-1.amazonaws.com"  # REST API base URL
+SERVER_URL = "http://127.0.0.1:8080"  # REST API base URL
+ISEK_NETWORK_NAME = os.getenv("ISEK_NETWORK_NAME", "ISEK test network")
+
+
+# Simple colorful theming for ISEK output
+class Colors:
+    HEADER = "\033[95m"
+    OKBLUE = "\033[94m"
+    OKCYAN = "\033[96m"
+    OKGREEN = "\033[92m"
+    WARNING = "\033[93m"
+    FAIL = "\033[91m"
+    ENDC = "\033[0m"
+    BOLD = "\033[1m"
+    UNDERLINE = "\033[4m"
+
+
+def print_isek_banner() -> None:
+    title = f"[ISEK] MCP Client — {ISEK_NETWORK_NAME}"
+    bar = "═" * (len(title) + 2)
+    print(f"{Colors.OKCYAN}╔{bar}╗{Colors.ENDC}")
+    print(f"{Colors.OKCYAN}║ {Colors.BOLD}{title}{Colors.ENDC}{Colors.OKCYAN} ║{Colors.ENDC}")
+    print(f"{Colors.OKCYAN}╚{bar}╝{Colors.ENDC}")
+
+
+def print_section(title: str) -> None:
+    print(f"\n{Colors.OKBLUE}{Colors.BOLD}{title}{Colors.ENDC}")
+    print(f"{Colors.OKBLUE}{'─' * len(title)}{Colors.ENDC}")
+
+
+def print_kv(label: str, value: str) -> None:
+    print(f"  {Colors.OKCYAN}{label}:{Colors.ENDC} {value}")
+
+
+def print_success(msg: str) -> None:
+    print(f"{Colors.OKGREEN}✔ {msg}{Colors.ENDC}")
+
+
+def print_warn(msg: str) -> None:
+    print(f"{Colors.WARNING}⚠ {msg}{Colors.ENDC}")
+
+
+def print_fail(msg: str) -> None:
+    print(f"{Colors.FAIL}✖ {msg}{Colors.ENDC}")
 
 class MCPRestClient:
     """REST API client for ISEK MCP server."""
@@ -86,40 +129,42 @@ async def main() -> None:
 
     async with MCPRestClient() as client:
         try:
+            print_isek_banner()
             # List available agents
-            print("\nAvailable agents:\n")
+            print_section("Available ISEK Agents")
             agents = await client.list_agents()
             for agent in agents:
-                print(f"• {agent['name']}: {agent['description']}")
-                print(f"  Tags: {', '.join(agent.get('tags', []))}")
-                print(f"  URL: {agent.get('url', 'N/A')}")
+                print_success(f"{agent['name']}")
+                print_kv("Description", agent['description'])
+                print_kv("Tags", ", ".join(agent.get('tags', [])))
+                print_kv("URL", agent.get('url', 'N/A'))
                 print()
 
             if not agents:
-                print("No agents available!")
+                print_warn("No ISEK agents available")
                 return
 
             # Invoke all agents
             for agent in agents:
                 agent_inputs = {"query": query}
-                print(f"\nInvoking agent '{agent['name']}' with query: {query}")
+                print_section(f"Invoking {agent['name']}")
+                print_kv("Query", query)
                 result = await client.invoke_agent(agent['name'], agent_inputs)
 
-                print("\nAgent Response:")
-                print("=" * 50)
-                print(result.get('result', 'No result returned'))
-                print("=" * 50)
-                print(f"Trace ID: {result.get('trace_id', 'N/A')}")
+                print_kv("Trace ID", result.get('trace_id', 'N/A'))
+                print()
+                print_section("Agent Response")
+                print(f"{Colors.BOLD}{result.get('result', 'No result returned')}{Colors.ENDC}")
 
         except httpx.HTTPStatusError as e:
-            print(f"HTTP Error: {e.response.status_code}")
+            print_fail(f"HTTP Error: {e.response.status_code}")
             try:
                 error_data = e.response.json()
-                print(f"Error: {error_data}")
+                print_fail(f"Error: {json.dumps(error_data, indent=2)}")
             except:
-                print(f"Response: {e.response.text}")
+                print_fail(f"Response: {e.response.text}")
         except Exception as e:
-            print(f"Error: {str(e)}")
+            print_fail(f"Error: {str(e)}")
 
 if __name__ == "__main__":
     asyncio.run(main())

@@ -164,6 +164,10 @@ def main():
     """Run the Analyzer agent server."""
     port = int(os.getenv("PORT", "10021"))
     log_agent_start("Analyzer Agent", port)
+    # Ensure wallet and on-chain identity (domain = address)
+    base_url = os.getenv("AGENT_BASE_URL", f"http://localhost:{port}")
+    from isek_identiey import ensure_identity
+    ensure_identity(os.getenv("AGENT_NAME", "AnalyzerAgent"), os.getenv("AGENT_DOMAIN", base_url))
     asyncio.run(run_server(create_agent, port, "Analyzer Agent"))
 
 if __name__ == "__main__":

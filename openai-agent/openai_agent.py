@@ -152,6 +152,10 @@ def main():
     """Run the OpenAI agent server."""
     port = int(os.getenv("PORT", "9999"))
     log_agent_start("OpenAI Agent", port)
+    # Ensure wallet and on-chain identity (domain = address)
+    base_url = os.getenv("AGENT_BASE_URL", f"http://localhost:{port}")
+    from isek_identiey import ensure_identity
+    ensure_identity(os.getenv("AGENT_NAME", "OpenAIAgent"), os.getenv("AGENT_DOMAIN", base_url))
     asyncio.run(run_server(create_agent, port, "OpenAI Agent"))
 
 if __name__ == "__main__":

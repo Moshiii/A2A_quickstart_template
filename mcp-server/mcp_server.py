@@ -15,6 +15,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field, ValidationError
 import uvicorn
+from web3 import Web3
+import asyncio
+import logging
 
 from a2a.client import A2AClient
 from a2a.types import (
@@ -55,9 +58,16 @@ def _parse_agent_urls_from_env() -> List[str]:
     ]
 
 
-AGENT_URLS: List[str] = _parse_agent_urls_from_env()
 AGENT_CARD_WELL_KNOWN_PATH = "/.well-known/agent-card.json"
 REQUEST_TIMEOUT = float(os.getenv("REQUEST_TIMEOUT", "30.0"))
+
+REGISTRY_RPC_URL = os.getenv("BASE_SEPOLIA_RPC_URL") or os.getenv("RPC_URL")
+REGISTRY_ADDRESS = os.getenv("BASE_SEPOLIA_IDENTITY_REGISTRY_ADDRESS") or os.getenv("IDENTITY_REGISTRY_ADDRESS")
+REGISTRY_ABI_PATH = os.getenv("IDENTITY_REGISTRY_ABI_PATH") or os.path.join(os.path.dirname(__file__), "..", "IdentityRegistry.json")
+REGISTRY_FROM_BLOCK = int(os.getenv("IDENTITY_FROM_BLOCK", "0"))
+REGISTRY_LOOKBACK_BLOCKS = int(os.getenv("IDENTITY_LOOKBACK_BLOCKS", "20000"))
+REGISTRY_LOGS_CHUNK = int(os.getenv("IDENTITY_LOGS_CHUNK", "2000"))
+ISEK_NETWORK_NAME = os.getenv("ISEK_NETWORK_NAME", "ISEK test network")
 
 # API Gateway authentication
 API_GATEWAY_API_KEY = os.getenv("API_GATEWAY_API_KEY", "")
@@ -71,6 +81,9 @@ app = FastAPI(
     docs_url="/docs",
     openapi_url="/openapi.json",
 )
+
+logger = logging.getLogger("mcp-server.registry")
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper())
 
 app.add_middleware(
     CORSMiddleware,
@@ -240,21 +253,127 @@ def transform_agent_card_to_metadata(card_data: Dict[str, Any]) -> AgentMetadata
 
 
 async def get_agents() -> List[Dict[str, Any]]:
+    # Always resolve from explicit agent addresses in env via registry
+    return await get_agents_from_registry_addresses()
+
+
+def _load_registry_abi() -> List[Dict[str, Any]]:
+    """Load IdentityRegistry ABI from possible locations.
+    Priority: env path -> repo root -> per-agent abi folders.
+    """
+    candidates: List[str] = []
+    if REGISTRY_ABI_PATH:
+        candidates.append(os.path.abspath(REGISTRY_ABI_PATH))
+    this_dir = os.path.abspath(os.path.dirname(__file__))
+    repo_root = os.path.abspath(os.path.join(this_dir, ".."))
+    # Prefer local mcp-server/abi first
+    candidates.append(os.path.join(this_dir, "abi", "IdentityRegistry.json"))
+    candidates.extend([
+        os.path.join(repo_root, "IdentityRegistry.json"),
+        os.path.join(repo_root, "analyzer-agent", "abi", "IdentityRegistry.json"),
+        os.path.join(repo_root, "trending-agent", "abi", "IdentityRegistry.json"),
+        os.path.join(repo_root, "openai-agent", "abi", "IdentityRegistry.json"),
+    ])
+
+    for p in candidates:
+        try:
+            if not os.path.exists(p):
+                continue
+            with open(p, "r") as f:
+                data = json.load(f)
+                abi = data.get("abi") if isinstance(data, dict) else (data if isinstance(data, list) else None)
+                if isinstance(abi, list) and len(abi) > 0:
+                    logger.info(f"[registry] Loaded ABI from {p} (entries={len(abi)})")
+                    return abi
+        except Exception as e:
+            logger.warning(f"[registry] Failed to load ABI from {p}: {e}")
+
+    logger.warning("[registry] Using minimal fallback ABI (events only) - resolveByAddress will not be available")
+    # Minimal fallback ABI with the AgentRegistered event for log decoding
+    return [
+        {
+            "anonymous": False,
+            "inputs": [
+                {"indexed": False, "internalType": "uint256", "name": "agentId", "type": "uint256"},
+                {"indexed": False, "internalType": "string", "name": "domain", "type": "string"},
+                {"indexed": False, "internalType": "address", "name": "agentAddress", "type": "address"},
+            ],
+            "name": "AgentRegistered",
+            "type": "event",
+        }
+    ]
+
+
+def _get_registry_contract() -> Optional[Any]:
+    if not (REGISTRY_RPC_URL and REGISTRY_ADDRESS):
+        return None
+    logger.info(f"[ISEK Registry] Connecting to {ISEK_NETWORK_NAME} RPC: {REGISTRY_RPC_URL}")
+    w3 = Web3(Web3.HTTPProvider(REGISTRY_RPC_URL))
+    # Ensure connection; raises if unreachable
+    current_block = w3.eth.block_number
+    logger.info(f"[ISEK Registry] Connected to {ISEK_NETWORK_NAME}. Current block: {current_block}")
+    abi = _load_registry_abi()
+    logger.info("[ISEK Registry] Using isek registry")
+    logger.info(f"[ISEK Registry] Using registry at {REGISTRY_ADDRESS} on {ISEK_NETWORK_NAME}; ABI entries={len(abi)}")
+    return w3.eth.contract(address=w3.to_checksum_address(REGISTRY_ADDRESS), abi=abi)
+
+
+async def get_agents_from_registry() -> List[Dict[str, Any]]:
+    # Deprecated: block log scanning disabled. We only resolve by address via resolveByAddress.
+    return []
+
+
+def _parse_agent_addresses_from_env() -> List[str]:
+    return [
+        "0x13c7C5Fc9D7C02a6e32694475e5697D1b4773165",
+        "0x4C3CC4544Db2cfc380b0CaAd869033ac84876750",
+        "0x7F05811763586759AE23f17536052Ca3f2a55C37",
+    ]
+
+
+async def get_agents_from_registry_addresses() -> List[Dict[str, Any]]:
+    contract = _get_registry_contract()
+    if contract is None:
+        raise RuntimeError("Identity registry not configured")
+
+    addrs = _parse_agent_addresses_from_env()
+    if not addrs:
+        raise RuntimeError("No agent addresses configured. Set AGENT_ADDRESSES or AGENT_ADDRESS_1..3")
+
+    logger.info(f"[ISEK Registry] Resolving isek agents by address: {addrs}")
+
     timeout_config = httpx.Timeout(REQUEST_TIMEOUT)
     fetched_cards: List[Dict[str, Any]] = []
+
     async with httpx.AsyncClient(timeout=timeout_config) as httpx_client:
-        for agent_url in AGENT_URLS:
+        for addr in addrs:
             try:
-                resp = await httpx_client.get(f"{agent_url}{AGENT_CARD_WELL_KNOWN_PATH}")
+                caddr = Web3.to_checksum_address(addr)
+            except Exception:
+                logger.warning(f"[registry] Skipping invalid address: {addr}")
+                continue
+
+            try:
+                res = contract.functions.resolveByAddress(caddr).call()
+                aid = int(res[0]) if res else 0
+                domain = (res[1] or "").rstrip("/") if res and len(res) > 1 else ""
+                if aid <= 0 or not domain:
+                logger.warning(f"[ISEK Registry] Address {caddr} not registered or no domain set on {ISEK_NETWORK_NAME}")
+                    continue
+                agent_base = domain if domain.startswith("http") else f"http://{domain}"
+            logger.info(f"[ISEK Registry] Address {caddr} -> agentId {aid}, domain {agent_base} on {ISEK_NETWORK_NAME}")
+
+                resp = await httpx_client.get(f"{agent_base}{AGENT_CARD_WELL_KNOWN_PATH}")
                 resp.raise_for_status()
                 card = resp.json()
-                # Always override card url with the source URL we used to fetch it
-                # to avoid relying on hardcoded/local URLs inside agent containers.
                 if isinstance(card, dict):
-                    card["url"] = str(agent_url).rstrip("/")
+                    card["url"] = agent_base.rstrip("/")
                 fetched_cards.append(card)
-            except Exception:
+                logger.info(f"[ISEK Registry] Fetched agent card from {agent_base} on {ISEK_NETWORK_NAME}")
+            except Exception as e:
+                logger.warning(f"[ISEK Registry] Failed to resolve/fetch for {caddr} on {ISEK_NETWORK_NAME}: {e}")
                 continue
+
     return fetched_cards
 
 
