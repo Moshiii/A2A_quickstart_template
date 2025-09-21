@@ -33,6 +33,26 @@ class Colors:
     DARK_GRAY = '\033[90m'
     LIGHT_GRAY = '\033[37m'
 
+def isek_network_name() -> str:
+    return os.getenv("ISEK_NETWORK_NAME", "ISEK test network")
+
+def print_isek_banner(agent_name: str) -> None:
+    title = f"[ISEK] {agent_name} — {isek_network_name()}"
+    bar = "═" * (len(title) + 2)
+    print(f"{Colors.OKCYAN}╔{bar}╗{Colors.ENDC}")
+    print(f"{Colors.OKCYAN}║ {Colors.BOLD}{title}{Colors.ENDC}{Colors.OKCYAN} ║{Colors.ENDC}")
+    print(f"{Colors.OKCYAN}╚{bar}╝{Colors.ENDC}")
+
+def print_isek_identity_summary(agent_name: str, agent_id: int | None, address: str, domain: str) -> None:
+    net = isek_network_name()
+    if agent_id:
+        print(f"{Colors.OKGREEN}✔ ERC-8004 ISEK Registry{Colors.ENDC} | {Colors.BOLD}{agent_name}{Colors.ENDC} on {Colors.OKCYAN}{net}{Colors.ENDC}")
+        print(f"  {Colors.OKCYAN}Agent ID{Colors.ENDC}: {agent_id}")
+    else:
+        print(f"{Colors.WARNING}• ERC-8004 ISEK Registry pending resolution{Colors.ENDC} | {Colors.BOLD}{agent_name}{Colors.ENDC} on {Colors.OKCYAN}{net}{Colors.ENDC}")
+    print(f"  {Colors.OKCYAN}Address{Colors.ENDC}: {address}")
+    print(f"  {Colors.OKCYAN}Domain{Colors.ENDC}: {domain}")
+
 def log_a2a_protocol(message: str, direction: str = "→", sender: str = "", receiver: str = ""):
     """Log A2A protocol messages with special formatting."""
     import traceback

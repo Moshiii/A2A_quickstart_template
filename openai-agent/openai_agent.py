@@ -10,6 +10,7 @@ from a2a.utils import new_agent_text_message, new_task
 from common import (
     create_agent_a2a_server, 
     run_server,
+    print_isek_banner,
     log_agent_start,
     log_agent_activity,
     log_agent_request,
@@ -151,6 +152,7 @@ def create_agent():
 def main():
     """Run the OpenAI agent server."""
     port = int(os.getenv("PORT", "9999"))
+    print_isek_banner("OpenAI Agent")
     log_agent_start("OpenAI Agent", port)
     # Ensure wallet and on-chain identity (domain = address)
     base_url = os.getenv("AGENT_BASE_URL", f"http://localhost:{port}")

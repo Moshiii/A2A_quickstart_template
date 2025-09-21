@@ -12,6 +12,7 @@ from common import (
     create_agent_a2a_server,
     run_server,
     google_search,
+    print_isek_banner,
     log_agent_start,
     log_agent_activity,
     log_agent_request,
@@ -165,6 +166,7 @@ def create_agent():
 def main():
     """Run the Trending agent server."""
     port = int(os.getenv("PORT", "10020"))
+    print_isek_banner("Trending Agent")
     log_agent_start("Trending Agent", port)
     # Ensure wallet and on-chain identity (domain = address)
     base_url = os.getenv("AGENT_BASE_URL", f"http://localhost:{port}")

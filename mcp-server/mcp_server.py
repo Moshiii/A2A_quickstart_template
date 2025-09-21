@@ -350,7 +350,7 @@ async def get_agents_from_registry_addresses() -> List[Dict[str, Any]]:
             try:
                 caddr = Web3.to_checksum_address(addr)
             except Exception:
-                logger.warning(f"[registry] Skipping invalid address: {addr}")
+                logger.warning(f"[ISEK Registry] Skipping invalid address: {addr}")
                 continue
 
             try:
@@ -358,10 +358,10 @@ async def get_agents_from_registry_addresses() -> List[Dict[str, Any]]:
                 aid = int(res[0]) if res else 0
                 domain = (res[1] or "").rstrip("/") if res and len(res) > 1 else ""
                 if aid <= 0 or not domain:
-                logger.warning(f"[ISEK Registry] Address {caddr} not registered or no domain set on {ISEK_NETWORK_NAME}")
+                    logger.warning(f"[ISEK Registry] Address {caddr} not registered or no domain set on {ISEK_NETWORK_NAME}")
                     continue
                 agent_base = domain if domain.startswith("http") else f"http://{domain}"
-            logger.info(f"[ISEK Registry] Address {caddr} -> agentId {aid}, domain {agent_base} on {ISEK_NETWORK_NAME}")
+                logger.info(f"[ISEK Registry] Address {caddr} -> agentId {aid}, domain {agent_base} on {ISEK_NETWORK_NAME}")
 
                 resp = await httpx_client.get(f"{agent_base}{AGENT_CARD_WELL_KNOWN_PATH}")
                 resp.raise_for_status()
